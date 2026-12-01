@@ -51,8 +51,9 @@ jobs:
             exit 1
           fi
           test -s index.html
+          SALT=$(openssl rand -hex 16)
           "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html \
-            -d "$RUNNER_TEMP/encrypted-game" --config false --remember false --short \
+            -d "$RUNNER_TEMP/encrypted-game" --config false --remember false --short --salt "$SALT" \
             --template-title "DruckereiManager" \
             --template-instructions "Bitte gib das Spielpasswort ein." \
             --template-placeholder "Passwort" \
@@ -70,7 +71,7 @@ jobs:
             echo "::error::Plaintext game content detected"
             exit 1
           fi
-          (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false --short -d "$RUNNER_TEMP/decrypted-check")
+          (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false --short --salt "$SALT" -d "$RUNNER_TEMP/decrypted-check")
           cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
           rm -rf "$RUNNER_TEMP/decrypted-check"
 
