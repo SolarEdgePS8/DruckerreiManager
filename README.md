@@ -2,6 +2,17 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
+## Alpha 0.4.0 — cloud accounts (development branch, not enabled in production)
+
+- Email/password authentication with player display name and email confirmation (Supabase Auth).
+- Each authenticated account has one central save row, isolated by the authenticated UUID and PostgreSQL Row Level Security.
+- Explicit load/save of a local profile, plus optional automatic synchronization after the profile is bound by the user. Revisions detect stale writes and stop automatic sync on conflicts; the local copy is retained.
+- Browser session credentials are kept in memory, not localStorage. Sign-in is required again after a reload; local saves remain available to anyone using that browser.
+- The existing shared website password remains unchanged. It protects the game bundle, not server-side user registration.
+- Cloud UI remains disabled unless the validated Supabase project configuration is injected. Only a publishable key is allowed, never a service-role key.
+
+See [cloud setup and acceptance criteria](docs/cloud-setup.md).
+
 ## Alpha 0.3.0
 
 - Separate lokale Benutzerprofile (2–24 Zeichen, maximal 50, keine doppelten Namen unabhängig von Groß-/Kleinschreibung); bisherige Spielstände bleiben im Gastprofil. Profilwechsel speichert den aktuellen Stand. Keine echte Anmeldung oder Cloud-Synchronisierung.
