@@ -21,4 +21,4 @@ for(let i=0;i<5;i++)businessAction("loan");check("loan limit",s.debt===50000&&!b
 s.cash=1e7;for(let i=0;i<365;i++){if(s.jobs.length<3&&s.offers.length)accept(s.offers[0].id);advance();if(s.cash<0)throw Error("stress insolvency");normalize(s)}
 check("365-day stress",s.history.length===14&&s.done>0&&s.day>=373);return result;
 `;
-const results=new Function("document","localStorage",js+checks)(document,localStorage);assert.equal(results.length,15);console.log(results.map(x=>"PASS "+x).join("\n"));
+const results=new Function("document","localStorage",js+checks)(document,localStorage);assert.equal(results.length,16);console.log(results.map(x=>"PASS "+x).join("\n"));
