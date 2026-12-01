@@ -76,7 +76,7 @@ function save(){try{s.lang=lang;localStorage.setItem(KEY,JSON.stringify(s));stor
 // CLOUD CLIENT START
 const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT
 class CloudClient {
- constructor(config,request=fetch){if(!config||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.key))throw Error("Cloud not configured");this.config=config;this.request=request;this.session=null}
+ constructor(config,request=(url,options)=>fetch(url,options)){if(!config||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.key))throw Error("Cloud not configured");this.config=config;this.request=request;this.session=null}
  async call(path,method="GET",body,auth=false){if(auth)await this.ensure();return this.raw(path,method,body,auth?this.session.access_token:null)}
  async raw(path,method,body,token){const headers={apikey:this.config.key,Accept:"application/json"};if(body!==undefined)headers["Content-Type"]="application/json";if(token)headers.Authorization="Bearer "+token;const result=await this.request(this.config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});if(!result.ok){const err=Error("Cloud request failed");err.status=result.status;throw err}return result.status===204?null:await result.json()}
  sessionFrom(data){if(!data?.access_token||!data?.refresh_token||!data?.user?.id)throw Error("Invalid session");this.session={...data,expires_at:Math.floor(Date.now()/1000)+(Number(data.expires_in)||3600)};return this.session}
