@@ -22,9 +22,9 @@ jobs:
       - name: Install browser test tool
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
-          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium
-      - name: Test live password protection and game
+          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Test live desktop and mobile password protection, career and saves
         env:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
-        run: node qa/live-smoke.cjs
+        run: node qa/responsive.cjs
