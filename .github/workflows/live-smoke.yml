@@ -48,7 +48,7 @@ jobs:
                 await p.locator("#navsaves").click();
                 await p.locator("#cloudemail").waitFor({state:"visible"});
                 assert.equal(await p.evaluate(()=>CLOUD_CONFIG.url),"https://rdfitbfkwzohhpybafsf.supabase.co");
-                assert.equal(await p.locator("#cloudregister").isVisible(),false);
+                assert.equal(await p.locator("#cloudregister").isVisible(),await p.evaluate(()=>CLOUD_CONFIG.inviteAccounts===true));
                 const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
                 assert.ok(m.scroll<=m.w+1);
                 await p.locator("#cloudemail").fill("qa-nonexistent@example.invalid");
@@ -57,7 +57,7 @@ jobs:
                 await p.locator("#cloudlogin").click();
                 const result=await response;assert.ok([400,401,422].includes(result.status()),"Unexpected auth response: "+result.status());
                 await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
-                console.log("PASS "+name+" published 0.4 cloud configuration, closed registration, real auth rejection");
+                console.log("PASS "+name+" published cloud configuration, registration policy, real auth rejection");
                 await ctx.close();
               }finally{await browser.close()}
             }
