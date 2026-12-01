@@ -2,6 +2,18 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
+## Alpha 0.5.0 — invite accounts (development)
+
+- Free username/password accounts via a Supabase Edge Function; no SMTP provider, personal email or paid plan is required.
+- The owner creates single-use invitations with an expiration date. Only SHA-256 hashes of 256-bit invitation and recovery codes are stored. No code/password in source control.
+- Usernames: 3–24 ASCII characters (a–z, digits, underscore, hyphen; first character alphanumeric). Existing email accounts remain supported.
+- Before registration or recovery the player must save the generated recovery code outside the game. A successful reset invalidates the previous code. On an uncertain network failure preserve both codes and contact the operator; administrative recovery is possible after identity verification.
+- Existing Supabase JWTs can remain valid until expiry after a password reset; players should log out on shared devices. The game is not a competitive anti-cheat system.
+- Invitations are claimed atomically before account creation. A consumed invitation is not automatically reissued if an upstream operation fails. The owner can generate a replacement.
+- Account service uses built-in Supabase Auth and server-only credentials. Private tables and RPCs are not available to ordinary clients.
+
+See [invitation administration](docs/invite-accounts.md). The new UI is not released until the real integration and encrypted release tests pass.
+
 ## Alpha 0.4.0 — closed cloud beta
 
 - Email/password authentication (Supabase Auth), with a player display name when supplied. Self-registration is prepared but intentionally disabled in the closed beta until SMTP delivery and the Auth redirect configuration are verified. The administrator can create confirmed beta accounts in the Supabase dashboard.
