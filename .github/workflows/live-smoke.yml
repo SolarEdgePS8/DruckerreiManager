@@ -28,3 +28,38 @@ jobs:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: node qa/responsive.cjs
+      - name: Verify published cloud beta configuration and real authentication rejection
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: |
+          node <<'NODE'
+          const assert=require("node:assert/strict");
+          const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
+          (async()=>{
+            const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];
+            for(const [name,engine,opts] of cases){
+              const browser=await engine.launch({headless:true});
+              try{
+                const ctx=await browser.newContext(opts),p=await ctx.newPage();
+                await p.goto("https://solaredgeps8.github.io/DruckereiManager-Play/?qa="+Date.now());
+                await p.locator("#staticrypt-password").fill(process.env.GAME_PASSWORD);
+                await p.locator(".staticrypt-decrypt-button").click();
+                await p.locator("#navsaves").click();
+                await p.locator("#cloudemail").waitFor({state:"visible"});
+                assert.equal(await p.evaluate(()=>CLOUD_CONFIG.url),"https://rdfitbfkwzohhpybafsf.supabase.co");
+                assert.equal(await p.locator("#cloudregister").isVisible(),false);
+                const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
+                assert.ok(m.scroll<=m.w+1);
+                await p.locator("#cloudemail").fill("qa-nonexistent@example.invalid");
+                await p.locator("#cloudpassword").fill("deliberately-invalid-password");
+                const response=p.waitForResponse(r=>r.url().includes("/auth/v1/token")&&r.request().method()==="POST");
+                await p.locator("#cloudlogin").click();
+                const result=await response;assert.ok([400,401,422].includes(result.status()),"Unexpected auth response: "+result.status());
+                await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
+                console.log("PASS "+name+" published 0.4 cloud configuration, closed registration, real auth rejection");
+                await ctx.close();
+              }finally{await browser.close()}
+            }
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          NODE
