@@ -7,8 +7,8 @@ const gh=(path,method="GET",body)=>fetch(base+"/"+path,{method,headers:{Authoriz
 (async()=>{
  const manifest={run,fixtures:fixtures.map(({username,invite})=>({username,hash:crypto.createHash("sha256").update(invite).digest("hex")}))};
  const stage=await gh("manifest.json","PUT",{message:"Stage invitation QA hashes only",branch:"qa-fixtures",content:Buffer.from(JSON.stringify(manifest)).toString("base64")});assert.ok(stage.ok,"Could not stage manifest: "+stage.status);
- console.log("QA invitation hashes staged");
- let ready=false;for(let i=0;i<60;i++){const res=await gh("ready.json?ref=qa-fixtures");if(res.ok){ready=true;break}if(res.status!==404)throw Error("Readiness check failed: "+res.status);await new Promise(r=>setTimeout(r,3000))}assert.ok(ready,"Fixture readiness timed out");
+ console.log("QA invitation hashes staged; waiting for operator to provision test codes");
+ let ready=false;for(let i=0;i<180;i++){const res=await gh("ready.json?ref=qa-fixtures");if(res.ok){ready=true;break}if(res.status!==404)throw Error("Readiness check failed: "+res.status);await new Promise(r=>setTimeout(r,3000))}assert.ok(ready,"Fixture readiness timed out");
  const api=async(body)=>fetch(config.url+"/functions/v1/game-account",{method:"POST",headers:{apikey:config.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
  const denied=await api({action:"register",username:"qa_invalid",password:fixtures[0].password,invite:"0".repeat(64),newRecovery:"1".repeat(64)});assert.equal(denied.status,403);
  console.log("PASS invalid invitation denied");
