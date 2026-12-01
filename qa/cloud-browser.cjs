@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http");
 const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
 (async()=>{
- const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key"};
+ const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key",registrationEnabled:true};
  const html=fs.readFileSync("game/index.html","utf8").replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
  const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(html)});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port+"/";
