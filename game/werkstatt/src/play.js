@@ -45,6 +45,8 @@ applyTheme();
 
 const findSite=()=>g?.sites.find(site=>site.id===g.selected)??g?.sites[0];
 const headlines={
+  director:['Betriebsleitung','Personal, Investitionen und Fähigkeiten im laufenden Betrieb'],
+  studio:['Vorstufenstudio','Kundenprojekte, Workflow-Automation und digitale Freigaben'],
   layout:['Grundriss',''],
   machines:['Maschinenpark','Konfiguriere Druckverfahren und baue die Weiterverarbeitung passend zum Sortiment aus.'],
   staff:['Personal','Fähigkeiten, Schichtleistung und Löhne entwickeln sich mit der Arbeit. Neue Bewerbungen rücken nach jeder Einstellung nach.'],
@@ -260,7 +262,7 @@ function switchDispatchMode(manual) {
 }
 function start(state,id=makeID(),away=0) {
   state.worldSeed??=makeWorldSeed();
-  g=state;g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
+  g=state;if(careerHome)g.careerRate=careerHome.brief.rate;g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
   restoreDispatchMode(g);
   selectedOperator=findSite()?.shop.founderRetired?null:0;
   view3D.clearMoves?.();
@@ -629,7 +631,7 @@ function renderMoney(site) {
     '<details class="card job-more" data-keep="finance-entries"><summary>Buchungen</summary><div class="table-wrap"><table><thead><tr><th>Zeit</th><th>Standort</th><th>Buchung</th><th>Betrag</th></tr></thead><tbody>'+
     (rows||'<tr><td colspan="4">Noch keine Buchungen</td></tr>')+'</tbody></table></div></details>';
 }
-const screens={ layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
+const screens={ director:renderDirector, studio:renderStudio, layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
 
 function render(force=false) {
   if(!force&&Date.now()<holdRenderUntil)return;
@@ -753,8 +755,13 @@ document.addEventListener('click',event=>{
   if(!target||target.disabled)return;
   const {act,key}=target.dataset;
   if(pauseBlocked(act)||awayBlocked(act))return;
-  if(window.parent!==window && act==='menu'){
-    speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true},'*');return;
+  if(window.parent!==window && act==='management'){
+    speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true,destination:key},'*');return;
+  }
+  if(window.parent!==window && ['new','load'].includes(act)){
+    if(g||careerHome?.game){start(g||careerHome.game);return;}
+    if(act==='load'){parent.postMessage({kind:'workshop-checkpoint',game:null,exit:true,destination:'saves'},'*');return;}
+    if(!careerHome?.canFound){alertUser('Für die Gründung braucht die Zentrale 10.000 €.');return;}
   }
   if(window.parent!==window && act==='save'){
     autosave();alertUser('Werkstand im Karriereprofil gesichert.');return;
@@ -1046,6 +1053,10 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
+    case 'director-skill': case 'director-ceo': parent.postMessage({kind:'workshop-decision',group:act.slice(9),key},'*');break;
+    case 'studio-event': resolveStudioEvent(g,site);break;
+    case 'studio-start': studioStart(g,site,Number(key));break;
+    case 'studio-train': studioTrain(g,site,key);break;
     case 'shift-default': if(key in SHIFTS&&key!=='legacy')site.defaultShift=key;break;
     case 'stock-production': site.stockProduction=site.stockProduction===false;break;
     case 'automation': if(['buy','sell','wholesale'].includes(key))site[key]=!site[key];break;
@@ -1231,14 +1242,22 @@ setInterval(()=>{
 },200);
 setInterval(()=>{ if(viewMode==='play'&&g&&!document.hidden)autosave(); },5000);
 
+let careerHome=null;
 // A career workshop belongs to the active manager profile, including its cloud save.
 if(window.parent!==window){
  document.documentElement.dataset.career='true';
  window.addEventListener('message',event=>{
   if(event.source!==parent)return;
   if(event.data?.kind==='career-start'&&!g){
-   start(event.data.game||newFounding(String(event.data.name),makeWorldSeed()));
-  }else if(event.data?.kind==='career-close'&&g){
+   careerHome=event.data;
+   if(event.data.game)event.data.game.careerRate=event.data.brief.rate;
+   if(event.data.home){
+    const button=document.querySelector('[data-act=new]');
+    if(event.data.game)button.textContent='Firma fortsetzen';
+   }else if(event.data.game)start(event.data.game);
+   else start(newFounding(String(event.data.name),makeWorldSeed()));
+  }else if(event.data?.kind==='career-rate'&&g){careerHome.brief=event.data.brief;g.careerRate=event.data.brief.rate;if(pane==="director")render(true);
+  }else if(event.data?.kind==='career-close'){
    speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true},'*');
   }
  });

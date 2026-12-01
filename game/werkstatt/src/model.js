@@ -1006,6 +1006,7 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   }
   g.transfers=g.transfers.filter(item=>item.due>g.t);
   if (operate) for (const site of g.sites) {
+    studioTick(g,site);
     if(typeof orderTick==='function')orderTick(g,site,dt,closed||freezeProduction);
     tickStation(g,site,dt,closed||freezeProduction);
   }

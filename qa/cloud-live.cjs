@@ -1,3 +1,4 @@
+async function packaged(){const {bundleWorkshop}=await import('../scripts/bundle-workshop.mjs');return bundleWorkshop(fs.readFileSync('game/index.html','utf8'),'game/werkstatt')}
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),crypto=require("node:crypto");
 const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
 const bcrypt=require(process.env.BCRYPT_MODULE);
@@ -15,7 +16,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const denyRead=await api("/rest/v1/game_saves?select=state");assert.ok([401,403].includes(denyRead.status),"Unauthenticated read not denied: "+denyRead.status);
  const denyWrite=await api("/rest/v1/rpc/game_save_write",{method:"POST",body:JSON.stringify({p_state:{v:1},p_expected_revision:0})});assert.ok([401,403,404].includes(denyWrite.status),"Unauthenticated write not denied: "+denyWrite.status);
  console.log("PASS real REST: unauthenticated read/write denied");
- const source=fs.readFileSync("game/index.html","utf8"),html=source.replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
+ const source=await packaged(),html=source.replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
  const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(html)});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port+"/";
  const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];

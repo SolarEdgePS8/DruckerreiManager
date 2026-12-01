@@ -1,3 +1,4 @@
+async function packaged(){const {bundleWorkshop}=await import('../scripts/bundle-workshop.mjs');return bundleWorkshop(fs.readFileSync('game/index.html','utf8'),'game/werkstatt')}
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),crypto=require("node:crypto");
 const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
 const config=JSON.parse(fs.readFileSync("game/cloud-config.json","utf8"));
@@ -12,7 +13,7 @@ const gh=(path,method="GET",body)=>fetch(base+"/"+path,{method,headers:{Authoriz
  const api=async(body)=>fetch(config.url+"/functions/v1/game-account",{method:"POST",headers:{apikey:config.key,"Content-Type":"application/json"},body:JSON.stringify(body)});
  const denied=await api({action:"register",username:"qa_invalid",password:fixtures[0].password,invite:"0".repeat(64),newRecovery:"1".repeat(64)});assert.equal(denied.status,403);
  console.log("PASS invalid invitation denied");
- const source=fs.readFileSync("game/index.html","utf8"),html=source.replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
+ const source=await packaged(),html=source.replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
  const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(html)});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port+"/";
  const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];

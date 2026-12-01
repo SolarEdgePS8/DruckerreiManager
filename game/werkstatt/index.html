@@ -39,7 +39,7 @@
       <div class="menu-actions" aria-label="Hauptmenü">
         <button type="button" class="primary" data-act="new">Neues Spiel starten</button>
         <button type="button" data-act="load">Spiel laden</button>
-        <button type="button" data-act="credits">Credits</button>
+        <button type="button" class="career-only" data-act="management" data-key="ceo">Geschäftsführung</button><button type="button" data-act="credits">Credits</button>
         <button type="button" data-act="exit">Spiel verlassen</button>
       </div>
     </div>
@@ -68,10 +68,10 @@
         </div>
       </header>
         <nav class="tabs main-tabs" aria-label="Hauptbereiche">
-          <button data-act="tab" data-key="hall">Werkhalle</button><button data-act="tab" data-key="desk">Aufträge</button><button data-act="tab" data-key="layout">Grundriss</button><button data-act="detail-nav" id="detail-toggle" aria-controls="detail-nav" aria-expanded="false">Verwaltung ▾</button>
+          <button data-act="tab" data-key="hall">Werkhalle</button><button data-act="tab" data-key="desk">Aufträge</button><button data-act="tab" data-key="layout">Grundriss</button><button class="career-only" data-act="tab" data-key="director">Betriebsleitung</button><button data-act="tab" data-key="studio">Vorstufenstudio</button><button data-act="detail-nav" id="detail-toggle" aria-controls="detail-nav" aria-expanded="false">Verwaltung ▾</button>
         </nav>
         <nav class="tabs detail-nav" id="detail-nav" aria-label="Betriebsbereiche" hidden>
-          <button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
+          <button class="career-only" data-act="management" data-key="skills">Skill-Manager</button><button class="career-only" data-act="management" data-key="trophies">Trophäen</button><button class="career-only" data-act="management" data-key="business">Unternehmen</button><button class="career-only" data-act="management" data-key="ceo">Geschäftsführung</button><button class="career-only" data-act="management" data-key="saves">Profil & Cloud</button><button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
         </nav>
         <section id="shift-recap" class="card shift-recap" aria-label="Rückkehr zur Schicht" hidden></section>
         <section id="desk-pane"></section>
@@ -93,6 +93,7 @@
   <dialog id="dialog"><div id="dialog-content"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="src/model.js"></script>
+<script src="src/studio.js"></script>
 <script src="src/orders.js"></script>
 <script src="src/floorplan.js"></script>
 <script src="src/factory.js"></script>

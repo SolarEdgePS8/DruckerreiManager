@@ -14,7 +14,7 @@ await page.goto(url+"?qa="+Date.now(),{waitUntil:"domcontentloaded"});
 await page.locator("#staticrypt-password").waitFor({state:"visible"});await layout("login");assert.equal(await page.locator("#scene").count(),0);
 let wrong="incorrect-test-password-2026-unique";if(wrong===password)wrong+="-wrong";
 await page.locator("#staticrypt-password").fill(wrong);const reject=page.waitForEvent("dialog").then(d=>d.accept());await page.locator(".staticrypt-decrypt-button").click();await reject;assert.equal(await page.locator("#scene").count(),0);
-const login=async()=>{await page.locator("#staticrypt-password").fill(password);await page.locator(".staticrypt-decrypt-button").click();await page.locator("#scene [data-machine]").first().waitFor({state:"visible"})};
+const login=async()=>{await page.locator("#staticrypt-password").fill(password);await page.locator(".staticrypt-decrypt-button").click();await page.frameLocator("#workshop-frame").locator("#title-view h1").waitFor({state:"visible"});await page.locator("#workshop-back").click();await page.locator("#scene [data-machine]").first().waitFor({state:"visible"})};
 await login();await layout("factory");assert.match(await page.locator("#cash").innerText(),/45.000/);
 await page.locator("#openprofiles").click();await layout("profiles");await page.locator("#username").fill("Test Player");await page.locator("#createprofile").click();assert.match(await page.locator("#activeprofile").innerText(),/Test Player/);await page.locator("#navfactory").click();
 await page.locator("#zoomin").click();assert.equal(await page.locator("#scene").getAttribute("viewBox"),"110 60 580 377");await page.locator("#zoomreset").click();assert.equal(await page.locator("#scene").getAttribute("viewBox"),"0 0 800 520");
@@ -23,7 +23,7 @@ await page.locator("#zoneoffice").click();await page.locator("#viewskills").wait
 await page.locator("[data-select-machine='1']").click();assert.match(await page.locator("#selection").innerText(),/Digitaldruck/);
 await page.locator("[data-accept]").first().click();await page.locator("[data-priority]").first().click();for(let i=0;i<5;i++)await page.locator("#next").click();assert.match(await page.locator("#day").innerText(),/Tag 6/);
 await page.locator("#navskills").click();await layout("skills");assert.equal(await page.locator("[data-skill]").count(),21);await page.locator("[data-skill=lean]").click();assert.match(await page.locator("[data-skill=lean]").innerText(),/Freigeschaltet/);
-await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),24);assert.ok(await page.locator(".trophy.earned").count()>=1);
+await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),27);assert.ok(await page.locator(".trophy.earned").count()>=1);
 await page.locator("#language").selectOption("en");assert.match(await page.locator("#navskills").innerText(),/Skill manager/);assert.match(await page.locator("#day").innerText(),/Day 6/);await layout("english trophies");
 await page.locator("#navsaves").click();await layout("saves");await page.locator("#manualsave").click();assert.match(await page.locator("#savestatus").innerText(),/Manual save created/);
 const downloadPromise=page.waitForEvent("download");await page.locator("#exportsave").click();const download=await downloadPromise;const path=await download.path();const save=JSON.parse(fs.readFileSync(path,"utf8"));assert.equal(save.day,6);assert.ok(save.skills.includes("lean"));assert.equal(save.lang,"en");

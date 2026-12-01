@@ -16,12 +16,18 @@ with sync_playwright() as pw:
   def enter():
    p.locator('#navworkshop').click()
    return p.frame_locator('#workshop-frame')
-  f=enter()
+  f=p.frame_locator('#workshop-frame')
+  f.locator('[data-act=new]').click()
+  f.locator('#new-form input').fill('Papierwerk')
+  f.locator('#new-form button').click()
   f.locator('[data-act=rent-first]').first.click()
   p.wait_for_function('s.cash===35000 && s.workshop.sites.length===1')
   f.locator('[data-act=career-dividend]').click()
   p.wait_for_function('s.cash===36000 && s.workshop.careerDividend===1000')
-  for key in ['desk','layout','machines','staff','warehouse','regions','market','money','hall']:
+  f.locator('[data-act=tab][data-key=director]').click()
+  f.locator('[data-act=director-ceo][data-key=negotiate]').click()
+  p.wait_for_function('s.mgmt.trust===95 && s.cash===35400')
+  for key in ['studio','desk','layout','machines','staff','warehouse','regions','market','money','hall']:
    target=f.locator('[data-act=tab][data-key="'+key+'"]:visible').first
    if not target.count(): f.locator('#detail-toggle').click()
    target.click()
@@ -32,7 +38,8 @@ with sync_playwright() as pw:
   p.wait_for_function('!document.querySelector("dialog").open && s.workshop.t>0')
   cash=p.evaluate('s.cash')
   p.reload()
-  f=enter()
+  f=p.frame_locator("#workshop-frame")
+  f.locator("[data-act=new]").click()
   f.locator('#play-view').wait_for()
   assert p.evaluate('s.cash')==cash
   p.locator('#workshop-back').click()

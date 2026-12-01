@@ -21,6 +21,8 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
     console.log("PASS Falsches Passwort abgelehnt");
     await page.locator("#staticrypt-password").fill(password);
     await page.locator(".staticrypt-decrypt-button").click();
+    await page.frameLocator("#workshop-frame").locator("#title-view h1").waitFor();
+    await page.locator("#workshop-back").click();
     await page.locator("#scene [data-machine]").first().waitFor({state:"visible",timeout:30000});
     assert.match(await page.locator("#cash").innerText(),/45.000/);
     console.log("PASS Richtiges Passwort entschluesselt Spiel");

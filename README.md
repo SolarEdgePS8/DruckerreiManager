@@ -1,3 +1,9 @@
+# Druckerei Simulator · Vorstufe und Betriebsleitung
+
+Nach der Passwortfreigabe erscheint der Originalstart des Simulators. Die Gründung führt vom Firmennamen über die Mietobjekte direkt in die Werkhalle. Vorhandene Firmen werden im aktiven Profil fortgesetzt. Über Betriebsleitung sind Betriebsrat, Beirat, Fähigkeiten und Trophäen während der Produktion erreichbar. Die Zentrale enthält die ausführliche Karriereverwaltung.
+
+Das Vorstufenstudio bietet neun zeitgebundene Projekte in Druckvorstufe, Esko-Workflow-Automation und Azure-Cloudbetrieb. Zwei alternative Verfahren pro Projekt unterscheiden sich in Kosten und Laufzeit. Drei Ausbildungsstufen je Fachgebiet verkürzen passende Schritte echter Produktionsaufträge. Drei Betriebsereignisse erfordern eine Entscheidung vor Fristablauf. Schulungen, Honorare, Terminabzüge, XP und Trophäen werden mit dem Firmenprofil gespeichert. Alle Fälle sind fiktiv, Cloudbetrieb und Automatisierung werden im Spiel simuliert.
+
 ## 3D-Werkhalle in der Karriere
 
 Über **3D-Werkhalle** gründest du aus deinem aktiven Profil eine Niederlassung. Bei der ersten Anmietung fließen 10.000 € aus der Zentrale in das Werk. Von diesem Budget bezahlst du Kaution, Personal, Material und Maschinen. Freie Mittel kannst du in Schritten zu 1.000 € an die Zentrale auszahlen. Bezahlte Werkaufträge zählen für Erfahrung, Ruf und Lieferziele. Mit jeder simulierten Werkstunde läuft auch die Zentrale eine Stunde weiter. Im Management pausiert die Werkhalle.

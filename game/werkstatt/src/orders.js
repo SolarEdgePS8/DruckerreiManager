@@ -424,7 +424,7 @@ function schedule(g,job,key,minutes,site,fasterRole=null) {
   const worker=fasterRole&&job.staffManaged?availableWorker(g,site,fasterRole):null;
   const rate=worker?(.42+learnedSkill(worker,fasterRole)*.185)*available(g,worker):fasterRole?crewRates(g,site)[fasterRole]:0;
   const factor=1+Math.min(1.4,rate*.23);
-  const run=Math.max(.7,minutes*HOUR/60/factor);
+  const run=Math.max(.7,minutes*studioFactor(site,key,g.t)/(g.careerRate||1)*HOUR/60/factor);
   const trip=typeof orderTravel==='function'?orderTravel(site,job,key):{meters:0,minutes:0,next:job.where};
   job.task={key,start:g.t,end:g.t+run+trip.minutes*HOUR/60,work:run,trip,founder:Boolean(g.founderSchedule&&jobWorkRole(job,key))};
   if(fasterRole) {
