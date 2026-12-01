@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'game/**'
+      - 'tests/**'
       - '.github/workflows/publish-game.yml'
 
 permissions:
@@ -25,6 +26,9 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+
+      - name: Run 16 game smoke checks
+        run: node tests/smoke.mjs
 
       - name: Install pinned encryption tool
         run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.0
@@ -56,6 +60,13 @@ jobs:
             exit 1
           fi
           grep -qi staticrypt "$RUNNER_TEMP/encrypted-game/index.html"
+          if grep -Fq "WERK 01 • ISOMETRISCHE ANSICHT" "$RUNNER_TEMP/encrypted-game/index.html"; then
+            echo "::error::Plaintext game content detected"
+            exit 1
+          fi
+          (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false -d "$RUNNER_TEMP/decrypted-check")
+          cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
+          rm -rf "$RUNNER_TEMP/decrypted-check"
 
       - name: Checkout public website
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
