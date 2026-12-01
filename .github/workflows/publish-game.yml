@@ -1,0 +1,80 @@
+name: Publish encrypted game
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'game/**'
+      - '.github/workflows/publish-game.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-game
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout private source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Install pinned encryption tool
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.0
+
+      - name: Encrypt single HTML bundle
+        working-directory: game
+        env:
+          STATICRYPT_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$STATICRYPT_PASSWORD" ]]; then
+            echo "::error::GAME_PASSWORD secret is missing"
+            exit 1
+          fi
+          test -s index.html
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html \
+            -d "$RUNNER_TEMP/encrypted-game" --config false --remember false \
+            --template-title "DruckereiManager" \
+            --template-instructions "Bitte gib das Spielpasswort ein." \
+            --template-placeholder "Passwort" \
+            --template-button "Spiel freischalten" \
+            --template-error "Falsches Passwort." \
+            --template-color-primary "#2563eb" \
+            --template-color-secondary "#101827"
+          test -s "$RUNNER_TEMP/encrypted-game/index.html"
+          if cmp -s index.html "$RUNNER_TEMP/encrypted-game/index.html"; then
+            echo "::error::Encryption did not change the input"
+            exit 1
+          fi
+          grep -qi staticrypt "$RUNNER_TEMP/encrypted-game/index.html"
+
+      - name: Checkout public website
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: SolarEdgePS8/DruckereiManager-Play
+          ref: main
+          token: ${{ secrets.DEPLOY_TOKEN }}
+          path: public-site
+
+      - name: Publish only encrypted output
+        working-directory: public-site
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/encrypted-game/index.html" index.html
+          touch .nojekyll
+          git add -- index.html .nojekyll
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
+          git push origin HEAD:main
