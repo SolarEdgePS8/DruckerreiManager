@@ -35,3 +35,5 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE);
     console.log("PASS Abmeldung sperrt Spiel");
   } finally { await browser.close(); }
 })().catch(err=>{ console.error("Browser test failed:",err.message);process.exitCode=1; });
+
+// Release 0.3.0: trigger published-site verification; responsive.cjs is the current suite.
