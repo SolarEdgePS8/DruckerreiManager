@@ -50,7 +50,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.locator('#account-close').click();assert.equal(await button('new').innerText(),'Neues Spiel starten');
     await p.locator('#navsaves').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
     await p.locator('#logout').click();await unlock();await button('new').click();
-    assert.equal(await p.evaluate(()=>g.cash),file.cash);assert.equal(await p.locator('#company-title').innerText(),'Papierwerk');
+    assert.equal(await p.evaluate(()=>g.cash),file.cash);assert.equal(await p.locator('#company-title').innerText(),'PAPIERWERK');
     assert.deepEqual(errors,[]);console.log('PASS '+name+' unlock, native navigation, unified balance, studio, saves, isolation and resume');
    }finally{await b.close()}
   }
