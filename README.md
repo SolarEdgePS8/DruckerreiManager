@@ -2,6 +2,19 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
+## Alpha 0.4.0 — closed cloud beta
+
+- Email/password authentication (Supabase Auth), with a player display name when supplied. Self-registration is prepared but intentionally disabled in the closed beta until SMTP delivery and the Auth redirect configuration are verified. The administrator can create confirmed beta accounts in the Supabase dashboard.
+- Each authenticated account has one central save row, isolated by the authenticated UUID and PostgreSQL Row Level Security.
+- Explicit load/save of a local profile, plus optional automatic synchronization after the profile is bound by the user. Revisions detect stale writes and stop automatic sync on conflicts; the local copy is retained.
+- Browser session credentials are kept in memory, not localStorage. Sign-in is required again after a reload; local saves remain available to anyone using that browser.
+- The existing shared website password remains unchanged. It protects the game bundle, not server-side user registration.
+- Cloud UI uses the validated Frankfurt project configuration. Only a publishable key is included, never a service-role key. A closed-beta flag disables the self-registration UI.
+
+See [cloud setup and acceptance criteria](docs/cloud-setup.md).
+
+- Real Supabase integration acceptance passed in Chromium desktop, Android, WebKit iPhone and tablet (run 46723940585); temporary synthetic test users and saves were removed. Email delivery and self-service account recovery were not tested on the live service.
+
 ## Alpha 0.3.0
 
 - Separate lokale Benutzerprofile (2–24 Zeichen, maximal 50, keine doppelten Namen unabhängig von Groß-/Kleinschreibung); bisherige Spielstände bleiben im Gastprofil. Profilwechsel speichert den aktuellen Stand. Keine echte Anmeldung oder Cloud-Synchronisierung.

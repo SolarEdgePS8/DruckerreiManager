@@ -1,0 +1,53 @@
+name: Cloud account development checks
+on:
+  push:
+    branches: ['feature/cloud-accounts']
+    paths:
+      - 'game/**'
+      - 'qa/**'
+      - 'tests/**'
+      - 'supabase/**'
+      - 'scripts/**'
+      - '.github/workflows/cloud-dev.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud-development-checks
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Existing game regression
+        run: node tests/smoke.mjs
+      - name: Mocked cloud protocol regression
+        run: node tests/cloud-client.mjs
+      - name: Database access and concurrency regression
+        env:
+          PGPASSWORD: local-ci-only-password
+        run: psql -h localhost -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/tests/rls.sql
+      - name: Install browser engines
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
+          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Cloud UI on desktop and mobile (mock API)
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: node qa/cloud-browser.cjs

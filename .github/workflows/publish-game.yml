@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'game/**'
+      - 'scripts/**'
       - 'tests/**'
       - 'qa/responsive.cjs'
       - '.github/workflows/publish-game.yml'
@@ -31,6 +32,9 @@ jobs:
       - name: Run 16 game smoke checks
         run: node tests/smoke.mjs
 
+      - name: Cloud client unit checks
+        run: node tests/cloud-client.mjs
+
       - name: Install pinned encryption tool
         run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.4 yargs@17.7.2
 
@@ -39,6 +43,12 @@ jobs:
           node --version
           "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --version
           "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --help > /dev/null
+
+      - name: Configure cloud service if enabled
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/configure-cloud.mjs game/index.html
 
       - name: Encrypt single HTML bundle
         working-directory: game
@@ -87,6 +97,16 @@ jobs:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
           QA_HTML: ${{ runner.temp }}/encrypted-game/index.html
         run: node qa/responsive.cjs
+
+      - name: Cloud UI regression on desktop and mobile
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: |
+          git show HEAD:game/index.html > "$RUNNER_TEMP/cloud-source.html"
+          cp game/index.html "$RUNNER_TEMP/configured-game.html"
+          cp "$RUNNER_TEMP/cloud-source.html" game/index.html
+          node qa/cloud-browser.cjs
+          cp "$RUNNER_TEMP/configured-game.html" game/index.html
 
       - name: Save verified encrypted release in private staging branch
         env:

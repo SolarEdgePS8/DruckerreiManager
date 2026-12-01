@@ -1,0 +1,45 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http");
+const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
+(async()=>{
+ const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key",registrationEnabled:true};
+ const html=fs.readFileSync("game/index.html","utf8").replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
+ const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(html)});
+ await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port+"/";
+ const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];
+ try{for(const [name,engine,opts] of cases){
+ const rows=new Map(),session=id=>({access_token:"access:"+id,refresh_token:"refresh:"+id,user:{id,email:id+"@example.test",user_metadata:{display_name:id}},expires_in:3600});
+ const browser=await engine.launch({headless:true});try{
+ const attach=async(ctx)=>{await ctx.route(config.url+"/**",async route=>{
+ const req=route.request(),u=new URL(req.url()),path=u.pathname,headers=req.headers();const body=req.method()==="POST"?req.postDataJSON():null;
+ const cors={"access-control-allow-origin":"*","access-control-allow-methods":"GET,POST,OPTIONS","access-control-allow-headers":"apikey,authorization,content-type,accept"};
+ const send=(data,status=200)=>route.fulfill({status,headers:cors,contentType:"application/json",body:status===204?"":JSON.stringify(data)});
+ if(req.method()==="OPTIONS")return send(null,204);
+ if(path==="/auth/v1/signup")return send({user:{id:"pending"}});
+ if(path==="/auth/v1/token")return body.password==="wrong"?send({},400):send(session(body.email.split("@")[0]));
+ if(path==="/auth/v1/logout")return send(null,204);
+ const id=headers.authorization?.split(":")[1];if(!id)return send({},401);
+ if(path==="/rest/v1/game_saves")return send(rows.has(id)?[rows.get(id)]:[]);
+ if(path==="/rest/v1/rpc/game_save_write"){
+ const rev=rows.get(id)?.revision||0;if(rev!==body.p_expected_revision)return send([]);
+ rows.set(id,{state:body.p_state,revision:rev+1});return send([{revision:rev+1}]);}
+ return send({},404);
+ })};
+ const ctx=await browser.newContext(opts);await attach(ctx);const page=await ctx.newPage();const errors=[];page.on("pageerror",e=>errors.push(e.message));
+ const open=async p=>{await p.goto(url);await p.locator("#navsaves").click();await p.locator("#cloudemail").waitFor({state:"visible"})};
+ const layout=async p=>{const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<43).map(e=>e.id)}));assert.ok(m.scroll<=m.w+1,JSON.stringify(m));assert.equal(m.small.length,0,JSON.stringify(m))};
+ const signIn=async(p,id)=>{await p.locator("#cloudemail").fill(id+"@example.test");await p.locator("#cloudpassword").fill("correct");await p.locator("#cloudlogin").click();await p.locator("#cloudcontrols").waitFor({state:"visible"});await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.startsWith("Angemeldet."))};
+ console.log("CHECK "+name+" open and layout");await open(page);await layout(page);
+ console.log("CHECK "+name+" registration");await page.locator("#cloudname").fill("Alice");await page.locator("#cloudemail").fill("alice@example.test");await page.locator("#cloudpassword").fill("test-password-123");await page.locator("#cloudregister").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("Bestätigung"));
+ console.log("CHECK "+name+" wrong password");await page.locator("#cloudpassword").fill("wrong");await page.locator("#cloudlogin").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
+ console.log("CHECK "+name+" sign in");await signIn(page,"alice");await layout(page);
+ console.log("CHECK "+name+" manual save");await page.locator("#cloudsave").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("gespeichert"));assert.equal(rows.get("alice").state.day,1);
+ console.log("CHECK "+name+" auto save");await page.locator("#cloudauto").check();await page.locator("#navfactory").click();await page.locator("#next").click();await page.waitForFunction(()=>document.querySelector("#cloudrev").textContent.includes("2"));assert.equal(rows.get("alice").state.day,2);
+ console.log("CHECK "+name+" second device");const second=await browser.newContext(opts);await attach(second);const p2=await second.newPage();await open(p2);await signIn(p2,"alice");p2.once("dialog",d=>d.accept());await p2.locator("#cloudload").click();await p2.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("geladen"));assert.match(await p2.locator("#day").innerText(),/Tag 2/);
+ await p2.locator("#navfactory").click();await p2.locator("#next").click();await p2.locator("#navsaves").click();await p2.locator("#cloudsave").click();await p2.waitForFunction(()=>document.querySelector("#cloudrev").textContent.includes("3"));assert.equal(rows.get("alice").state.day,3);
+ console.log("CHECK "+name+" conflict");await page.locator("#next").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("Konflikt"));assert.equal(rows.get("alice").revision,3);await page.locator("#navsaves").click();assert.equal(await page.locator("#cloudauto").isChecked(),false);
+ console.log("CHECK "+name+" logout");await page.locator("#cloudlogout").click();await page.locator("#cloudauthfields").waitFor({state:"visible"});assert.equal(await page.locator("#cloudpassword").inputValue(),"");assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes("access:alice")),false);
+ await signIn(page,"bob");assert.match(await page.locator("#cloudrev").innerText(),/Noch kein/);assert.deepEqual(errors,[]);
+ console.log("PASS "+name+" cloud UI: registration, login, wrong password, manual and auto save, second device, conflict, logout, user isolation, layout (mock API)");
+ await second.close();await ctx.close();
+ }finally{await browser.close()}}}finally{server.close()}
+})().catch(e=>{console.error(e.stack||e.message);process.exitCode=1});
