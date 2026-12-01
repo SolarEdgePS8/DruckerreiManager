@@ -10,7 +10,7 @@ on:
       - '.github/workflows/publish-game.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: publish-game
@@ -74,6 +74,18 @@ jobs:
           (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false --short --salt "$SALT" -d "$RUNNER_TEMP/decrypted-check")
           cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
           rm -rf "$RUNNER_TEMP/decrypted-check"
+
+      - name: Save verified encrypted release in private staging branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export RELEASE_FILE="$RUNNER_TEMP/encrypted-game/index.html"
+          export PREVIOUS_SHA
+          PREVIOUS_SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/release/index.html?ref=encrypted-release" --jq .sha 2>/dev/null || true)
+          node -e 'const fs=require("fs"); const data={message:"Stage verified encrypted release "+process.env.GITHUB_SHA.slice(0,12),branch:"encrypted-release",content:fs.readFileSync(process.env.RELEASE_FILE).toString("base64")};if(process.env.PREVIOUS_SHA)data.sha=process.env.PREVIOUS_SHA;process.stdout.write(JSON.stringify(data))' > "$RUNNER_TEMP/staged-release.json"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/release/index.html" --input "$RUNNER_TEMP/staged-release.json" --jq .commit.sha
 
       - name: Checkout public website
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
