@@ -89,21 +89,29 @@ function normalizeManagement(raw,day,done,revenue,costs){if(raw===undefined)retu
 function difficulty(){return s.mgmt.mode==="hardcore"?{cost:1.28,cap:.82,interest:1.8,audit:82,period:7,target:5,profit:6000,pressure:2}:s.mgmt.mode==="hard"?{cost:1.12,cap:.9,interest:1.3,audit:74,period:10,target:4,profit:3000,pressure:1}:{cost:1,cap:1,interest:1,audit:65,period:14,target:3,profit:0,pressure:0}}
 function bound(n){return Math.max(0,Math.min(100,Math.round(n)))}
 function mgNote(de,en){s.mgmt.events.unshift({day:s.day,de,en});s.mgmt.events=s.mgmt.events.slice(0,16);note(de,en)}
-function managementCapacity(){const m=s.mgmt;if(m.fired)return .01;return difficulty().cap*(m.strike?.2:1)*(m.rest?.5:1)*(m.overtime?1.18:1)*(1-Math.max(0,m.fatigue-25)*.004)*(1-Math.max(0,50-m.morale)*.004)*(m.crisis===1?.75:m.crisis===4?.8:1)}
-function managementOverhead(){const m=s.mgmt;return difficulty().cost*(1+(m.wage-1)*.07)*(m.overtime?1.12:1)*(m.crisis===2?1.2:1)}
+function safetyFactor(){return Math.max(.75,Math.min(1.1,1+(s.mgmt.safety-65)*.003))}
+function environmentFactor(){return Math.max(.85,Math.min(1.15,1+(60-s.mgmt.environment)*.002))}
+function inspectionFactor(){return Math.max(.72,Math.min(1.35,1+(65-s.mgmt.quality)*.004+Math.max(0,s.mgmt.fatigue-25)*.0015))}
+function brandFactor(){return Math.max(.82,Math.min(1.2,1+(s.rep-50)*.002+s.mgmt.certificate*.01))}
+function marketFactor(){return brandFactor()*(1+s.marketing*.04+(has('sales')?.15:0)+(has('market')?.1:0))}
+function shopReputation(delta){for(const site of g?.sites||[])if(site.shop)site.shop.reputation=Math.max(65,Math.min(120,(site.shop.reputation??100)+delta))}
+function managementCapacity(){const m=s.mgmt;if(m.fired)return .01;return difficulty().cap*(m.strike?.2:1)*(m.rest?.5:1)*(m.overtime?1.18:1)*(1-Math.max(0,m.fatigue-25)*.004)*(1-Math.max(0,50-m.morale)*.004)*(m.crisis===1?.75:m.crisis===4?.8:1)*safetyFactor()}
+function managementOverhead(){const m=s.mgmt;return difficulty().cost*(1+(m.wage-1)*.07)*(m.overtime?1.12:1)*(m.crisis===2?1.2:1)*environmentFactor()}
 function auditScore(type){const m=s.mgmt;return bound([m.quality,m.safety,m.environment][type]+(has("qa")?12:0)+(type===1&&has("safety")?8:0)-Math.floor(m.fatigue/12))}
 function auditLabel(type){return [["Qualitätsaudit","Quality audit"],["Arbeitssicherheitsaudit","Safety audit"],["Umweltaudit","Environmental audit"]][type]}
 function managementCharge(n){s.cash-=n;s.costs+=n;s.dayCosts+=n}
 function runAudit(){const m=s.mgmt,kind=m.auditType,score=auditScore(kind),pass=score>=difficulty().audit;m.auditType=(kind+1)%3;m.auditNext=s.day+difficulty().period;
- if(pass){m.auditPass++;m.certificate=Math.min(3,m.certificate+1);m.board=bound(m.board+6);s.rep=bound(s.rep+3);s.xp+=50;mgNote(auditLabel(kind)[0]+" bestanden ("+score+")",auditLabel(kind)[1]+" passed ("+score+")")}
- else{m.auditFail++;m.certificate=Math.max(0,m.certificate-1);m.board=bound(m.board-12);s.rep=bound(s.rep-6);managementCharge(1500*(1+difficulty().pressure));mgNote(auditLabel(kind)[0]+" nicht bestanden ("+score+")",auditLabel(kind)[1]+" failed ("+score+")")}return pass}
+ if(pass){m.auditPass++;m.certificate=Math.min(3,m.certificate+1);m.board=bound(m.board+6);s.rep=bound(s.rep+3);shopReputation(1);s.xp+=50;mgNote(auditLabel(kind)[0]+" bestanden ("+score+")",auditLabel(kind)[1]+" passed ("+score+")")}
+ else{m.auditFail++;m.certificate=Math.max(0,m.certificate-1);m.board=bound(m.board-12);s.rep=bound(s.rep-6);shopReputation(-4);managementCharge(1500*(1+difficulty().pressure));mgNote(auditLabel(kind)[0]+" nicht bestanden ("+score+")",auditLabel(kind)[1]+" failed ("+score+")")}return pass}
 function crisisCatalog(){return [
 ["Kundenreklamation","Customer complaint",2200,4500,5],["Maschinenstörung","Machine disruption",1800,3900,3],["Energieversorger erhöht Preise","Energy supplier price increase",1300,3000,2],["Sicherheitsvorfall","Safety incident",2400,5000,6],["Lieferantenengpass","Supplier shortage",1600,3400,4],["Datenschutzvorfall","Data protection incident",2000,4200,5]]}
 function crisisCost(){const m=s.mgmt;return m.crisis<0?0:Math.round(crisisCatalog()[m.crisis][2]*(1+difficulty().pressure*.25)*(has("crisis")?.75:1))}
-function settleCrisis(active){const m=s.mgmt;if(m.crisis<0)return false;const c=crisisCatalog()[m.crisis];if(active){if(!spend(crisisCost()))return false;m.resolved++;m.board=bound(m.board+3);if(m.crisis===3)m.safety=bound(m.safety+8);if(m.crisis===0)m.quality=bound(m.quality+8);mgNote("Krise gelöst: "+c[0],"Crisis resolved: "+c[1])}else{m.ignored++;managementCharge(c[3]*(1+difficulty().pressure));s.rep=bound(s.rep-c[4]);m.board=bound(m.board-8);mgNote("Krisenfolgen: "+c[0],"Crisis consequences: "+c[1])}m.crisis=-1;m.crisisDue=0;return true}
-function managementDay(produced){const m=s.mgmt,d=difficulty(),busy=produced||s.dayRevenue>0||s.jobs.length>0;
+function settleCrisis(active){const m=s.mgmt;if(m.crisis<0)return false;const c=crisisCatalog()[m.crisis];if(active){if(!spend(crisisCost()))return false;m.resolved++;m.board=bound(m.board+3);if(m.crisis===3)m.safety=bound(m.safety+8);if(m.crisis===0){m.quality=bound(m.quality+8);shopReputation(2)}mgNote("Krise gelöst: "+c[0],"Crisis resolved: "+c[1])}else{m.ignored++;managementCharge(c[3]*(1+difficulty().pressure));s.rep=bound(s.rep-c[4]);m.board=bound(m.board-8);mgNote("Krisenfolgen: "+c[0],"Crisis consequences: "+c[1])}m.crisis=-1;m.crisisDue=0;return true}
+function managementDay(produced){const m=s.mgmt,d=difficulty(),workshops=s.workshop?.sites||[],busy=produced||s.dayRevenue>0||workshops.some(site=>site.shop?.jobs?.some(job=>!['paid','cancelled'].includes(job.phase)));
  if(m.rest)m.rest=0;if(m.strike)m.strike--;
- const load=(busy?(s.shift===2?7:2): -4)+(m.crisis===3?4:0)+(m.overtime?6:0)+d.pressure-(has("union")?2:0)-(has("safety")?2:0);
+ const shiftCount=new Set(workshops.flatMap(site=>site.people.map(person=>person.shift||'legacy'))).size;
+ const shiftLoad=Math.min(7,2+Math.max(0,shiftCount-1)*2);
+ const load=(busy?shiftLoad: -4)+(m.crisis===3?4:0)+(m.overtime?6:0)+d.pressure-(has("union")?2:0)-(has("safety")?2:0);
  m.fatigue=bound(m.fatigue+load);m.morale=bound(m.morale+(m.wage-1)*2-(m.fatigue>55?3:0)-(m.overtime?2:0)+(busy?0:1));m.trust=bound(m.trust+(m.wage>=2?1:0)-(m.fatigue>65?3:0)-(m.overtime?1:0)+(has("union")?1:0));
  if(s.day>=7&&m.trust<=25&&m.strike===0){m.strike=2+d.pressure%2;m.trust=bound(m.trust+10);mgNote("Betriebsrat ruft zum Streik auf – Kapazität -80 %.","Council calls a strike – capacity -80%.")}
  if(s.day>=7&&s.day%7===0){m.quality=bound(m.quality-(m.fatigue>50?4:1));m.safety=bound(m.safety-(m.fatigue>60?5:1));m.environment=bound(m.environment+(s.efficiency>=3?1:-1))}
@@ -218,9 +226,9 @@ function operationsBrief(){
  const actions=[["wageup","Löhne erhöhen"],["wagedown","Löhne senken"],["layoff","Entlassung"],["safetywork","Arbeitsschutz"],["environmentwork","Umweltprojekt"],["report","Strategiebericht"],["buyback","Anteile zurückkaufen"],["acceptcrisis","Krisenfolgen akzeptieren"],["negotiate","Betriebsvereinbarung"],["overtime",s.mgmt.overtime?"Überstunden beenden":"Überstunden anordnen"],["restday","Erholungstag"],["qualitywork","Qualitätsprogramm"],["auditnow","Sonderaudit"],["investor","Beteiligung anbieten"],["resolvecrisis","Krise bearbeiten"]];
  const m=s.mgmt;
  return {metrics:[['Modus',({normal:'Normal',hard:'Manager',hardcore:'Hardcore'})[m.mode]],['Zufriedenheit',m.morale+'/100'],['Ermüdung',m.fatigue+'/100'],['Lohnstufe',m.wage+'/3'],['Streik',m.strike+' Tage'],['Nächstes Audit',auditLabel(m.auditType)[0]+' · Tag '+m.auditNext],['Bereitschaft',auditScore(m.auditType)+' / '+difficulty().audit],['Auditbilanz',m.auditPass+' bestanden · '+m.auditFail+' verfehlt'],['Eigene Anteile',(100-m.equity)+' %'],['Nächste Bewertung','Tag '+m.boardNext],['Lieferziel',(s.done-m.baseDone)+' / '+difficulty().target],['Gewinnziel',money(s.revenue-m.baseRevenue-s.costs+m.baseCosts)+' / '+money(difficulty().profit)]],
- events:m.events,crisis:m.fired?'Geschäftsführung abberufen.':m.crisis<0?'Keine aktive Krise.':crisisCatalog()[m.crisis][0]+' · Frist Tag '+m.crisisDue,
+ events:m.events,qualityFactor:inspectionFactor(),brandFactor:brandFactor(),crisis:m.fired?'Geschäftsführung abberufen.':m.crisis<0?'Keine aktive Krise.':crisisCatalog()[m.crisis][0]+' · Frist Tag '+m.crisisDue,
  business:[['loan','Kredit +10.000 €',s.debt<=40000],['repay','Kredit tilgen',s.debt>0&&s.cash>=Math.min(10000,s.debt)],['train','Teamschulung · '+money(trainingCost()),s.training<5&&s.cash>=trainingCost()],['campaign','Vertrieb · '+money(2000*(s.marketing+1)),s.marketing<5&&s.cash>=2000*(s.marketing+1)],['energy','Energieeffizienz · '+money(2500*(s.efficiency+1)),s.efficiency<5&&s.cash>=2500*(s.efficiency+1)]].map(([key,label,enabled])=>({key,label,enabled})),
- cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:managementCapacity()*(has("lean")?1.15:1)*(has("auto")?1.25:1),
+ cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:rate(),
  actions:actions.map(([key,label])=>({key,label,cost:ceoPrice(key),enabled:ceoAllowed(key)})),
  skills:skillDefs.map(([key,,cost,prior,label,,effect])=>({key,cost,label,effect,owned:has(key),enabled:!has(key)&&points()>=cost&&(!prior||has(prior))})),
  trophies:trophyDefs.map(([key,label,,goal])=>({label,goal,earned:s.trophies.includes(key)}))};
@@ -244,7 +252,7 @@ function migrateOrders(w){
  if(!legacy?.jobs?.length||!w.sites.length)return;
  const site=w.sites[0];ensureShop(w);
  for(const old of legacy.jobs){
-  const base=BY_ORDER[old.machine===2?'label':'cafe'];
+  const labelOrder=/etikett|rollen|wickeln|konfektion|pharma/i.test(old.name+' '+old.client);const base=BY_ORDER[labelOrder?'label':'cafe'];
   const id='career-'+old.id;
   const job=newOrder(w,site,id,90,{...base,id,title:old.name,client:old.client,copies:Math.max(1,old.qty),file:null});
   if(!job)throw Error('Auftragsübernahme fehlgeschlagen');
@@ -354,7 +362,8 @@ return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
  brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
- costFactor(type){return (type==='interest'&&has('risk')?.5:1)*(type==='hiring'&&has('people')?.85:1)*(type==='supplies'&&has('buy')?.9:1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(has('energy')?.9:1):1)*(type==='fixed'&&has('cost')?.85:1)*(type==='payroll'?managementOverhead():1);},
- salesFactor(){return 1+s.marketing*.04+(has('margin')?.1:0)+(has('sales')?.15:0)+(has('market')?.1:0);}
+ costFactor(type){return (type==='interest'&&has('risk')?.5:1)*(type==='hiring'&&has('people')?.85:1)*(type==='supplies'&&has('buy')?.9:1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(has('energy')?.9:1)*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'&&has('cost')?.85:1)*(type==='payroll'?managementOverhead():1);},
+ salesFactor(){return marketFactor()*(1+(has('margin')?.1:0));},
+ marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor
 };
 })();

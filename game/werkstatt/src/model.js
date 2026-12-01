@@ -439,8 +439,9 @@ function learnedSkill(person,role) {
   const base=person.skills[ROLE_KEYS.indexOf(role)]??1;
   return base+Math.floor((person.memory?.skills[role]??0)/8);
 }
-function crewRates(g,site,freeOnly=false) {
+function crewRates(g,site,freeOnly=false,applyCareer=false) {
   const rates = blank(ROLES);
+  const careerRate=applyCareer?Math.max(.15,Math.min(2.4,g.careerRate||1)):1;
   const occupied=freeOnly?new Set([
     ...(site.shop?.jobs??[]).map(job=>job.task?.worker),
     ...site.presses.map(press=>press.technician)
@@ -448,7 +449,7 @@ function crewRates(g,site,freeOnly=false) {
   for (const person of site.people) {
     const column = ROLE_KEYS.indexOf(person.role);
     if(column<0||!onShift(person,g.t)||occupied?.has(person.id))continue;
-    rates[person.role] += (.42 + learnedSkill(person,person.role) * .185 + (wageLevel(person) - 1) * .058) * available(g,person);
+    rates[person.role] += (.42 + learnedSkill(person,person.role) * .185 + (wageLevel(person) - 1) * .058) * available(g,person) * careerRate;
   }
   return rates;
 }
@@ -726,7 +727,7 @@ function materialQuote(g,site,material,rates = crewRates(g,site)) {
 function sellPrice(g,site,p,discount=false,rates=crewRates(g,site)) {
   const market = REGIONS[site.id];
   const swing = [.98,1.05,.94,1.12,1.04,.89][(currentHour(g)+p.length)%6];
-  return moneyRound(PRODUCTS[p].price * market.market * swing * site.prices[p] * (1 + Math.min(.27,rates.sales*.075)) * (discount ? .53 : 1));
+  return moneyRound(PRODUCTS[p].price * market.market * swing * site.prices[p] * (1 + Math.min(.27,rates.sales*.075)) * (typeof Career!=='undefined'?Career.marketFactor():1) * (discount ? .53 : 1));
 }
 
 const DOCK_VISIT=HOUR*.95;
@@ -930,7 +931,7 @@ function tickStation(g,site,dt,closed=false) {
     site.dealsDone++;
   }
   if(closed||!site.active)return;
-  const rates=crewRates(g,site,Boolean(site.shop?.staffProduction));
+  const rates=crewRates(g,site,Boolean(site.shop?.staffProduction),true);
   for (const press of site.presses) {
     if (press.on&&!press.fault&&!press.service&&!pressQuietHours(g,site)&&!plannedMaintenanceDue(g,press)&&press.setup>0) press.setup = Math.max(0,press.setup-dt*(1+rates.print*.15));
   }
@@ -977,7 +978,7 @@ function tickStation(g,site,dt,closed=false) {
 function closeHour(g) {
   for (const site of g.sites) {
     for(const [type,rate] of Object.entries(operatingRates(site)))book(g,type,-rate,site);
-    const rates = crewRates(g,site);
+    const rates = crewRates(g,site,false,true);
     const demand=typeof marketPulse==='function'?marketPulse(g,site).demand:{};
     for (const p of Object.keys(PRODUCTS)) {
       const max=Math.max(1,Math.round(maxDemand(REGIONS[site.id],p)*(demand[p]??1)));

@@ -190,7 +190,9 @@ const MARKET_PULSES=[
   {name:'Aktion im Einzelhandel',text:'Etiketten, Sticker und Verpackungen sind gefragt.',demand:{label:1.45,sticker:1.38,carton:1.26},materials:1,boost:['label','sticker','carton']},
   {name:'Günstige Anlieferung',text:'Materialien kosten 10 % weniger. Die Nachfrage bleibt stabil.',demand:{},materials:.90,boost:[]},
   {name:'Ruhiger Werbemarkt',text:'Weniger Kleindrucksachen. Größere Aufträge sind weiterhin verfügbar.',demand:{flyer:.70,brochure:.86},materials:1,boost:['carton','label']},
-  {name:'Neue Kampagnen im Viertel',text:'Broschüren und Werbebeilagen kommen häufiger auf die Auftragsbörse.',demand:{brochure:1.45,flyer:1.14},materials:1,boost:['brochure','flyer']}
+  {name:'Neue Kampagnen im Viertel',text:'Broschüren und Werbebeilagen kommen häufiger auf die Auftragsbörse.',demand:{brochure:1.45,flyer:1.14},materials:1,boost:['brochure','flyer']},
+  {name:'Messewoche',text:'Messen fragen mehr Folder, Flyer und großformatige Plakate an.',demand:{brochure:1.28,flyer:1.16,poster:1.42},materials:1,boost:['brochure','flyer','poster']},
+  {name:'Konjunkturdelle',text:'Weniger spontane Werbeaufträge. Etiketten- und Verpackungsabrufe bleiben stabil.',demand:{flyer:.82,brochure:.88,poster:.84,label:.96,carton:.96},materials:.97,boost:['label','carton']}
 ];
 const QUIET_MARKET={name:'Stabile Nachfrage',text:'Preise und Nachfrage liegen im üblichen Bereich.',demand:{},materials:1,boost:[]};
 const PRINT_CUSTOMERS={
@@ -997,8 +999,9 @@ function inspections(job,press) {
   const mode=job.mode==='rush'?1.55:job.mode==='careful'?.72:1;
   const wear=Math.min(100,job.runWear??press.wear);
   const noise=((job.id*13+job.failed*5)%9)*.075;
-  const delta=moneyRound((1.45+wear*.035+noise)*mode);
-  const register=moneyRound((.074+wear*.00155+noise*.04)*mode);
+  const quality=typeof Career!=='undefined'?Career.inspectionFactor():1;
+  const delta=moneyRound((1.45+wear*.035+noise)*mode*quality);
+  const register=moneyRound((.074+wear*.00155+noise*.04)*mode*quality);
   if(foldNeedsCrease(job)) {
     return {delta,register,pass:false,blocker:false,cause:'Falzbruch an der gestrichenen Oberfläche · Falz quer zur Laufrichtung'};
   }

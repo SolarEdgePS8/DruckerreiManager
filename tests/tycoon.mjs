@@ -6,7 +6,7 @@ delete prior.unified;delete prior.workshop;prior.cash=23500;prior.staff=4;prior.
 prior.jobs=[{id:1,client:'Apotheke am Markt',name:'Pharmaetiketten',machine:1,qty:500,left:200,value:300,cost:120,due:3}];
 const migrated=simulation(prior)(`assert(Career.resume());Career.checkpoint();assert.equal(g.cash,22250);
 assert.equal(g.sites[0].people.length,4);assert.equal(g.sites[0].shop.jobs.length,1);
-assert.equal(g.sites[0].shop.jobs[0].target,200);assert.equal(g.sites[0].presses.length,2);
+assert.equal(g.sites[0].shop.jobs[0].target,200);assert.equal(BY_ORDER[g.sites[0].shop.jobs[0].spec].p,'label');assert.equal(g.sites[0].presses.length,2);
 readSave()`);
 const reloaded=simulation(migrated)(`assert(Career.resume());Career.checkpoint();readSave()`);
 assert.equal(reloaded.cash,22250);assert.equal(reloaded.workshop.sites[0].shop.jobs.length,1);

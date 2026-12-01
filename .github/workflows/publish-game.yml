@@ -38,6 +38,9 @@ jobs:
       - name: CEO simulation regression
         run: node tests/ceo.mjs
 
+      - name: Unified difficulty and production mechanics regression
+        run: node tests/modes.mjs
+
       - name: Cloud client unit checks
         run: node tests/cloud-client.mjs
 

@@ -11,9 +11,9 @@ Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral
 
 ## Alpha 0.7.0 — CEO & Industrial Management
 
-- Three new-game difficulty settings: Normal (45k start), Manager (36k, higher costs and lower capacity), Hardcore (28k, stricter audits and CEO reviews, dismissal after three missed reviews or board confidence ≤10 at review). Difficulty changes require confirmed new career and disconnect automatic cloud sync.
+- Three new-game difficulty settings: Normal (45k start), Manager (36k, higher costs and lower production capacity), Hardcore (28k, highest costs, lowest production capacity, stricter audits and CEO reviews, dismissal after three missed reviews or board confidence ≤10 at review). Difficulty, staffing morale, fatigue, strikes, safety and unlocked skills affect the ZIP game’s actual material buying, printing, finishing, shipping and prepress work. Quality audits and fatigue change inspection waste; reputation and certifications affect job quotes and market sales; environmental status affects utility costs. Difficulty changes require confirmed new career and disconnect automatic cloud sync.
 - Staff morale, council trust, fatigue, wage policy, overtime, recovery days, layoffs with severance, negotiations and strikes; production and overhead respond to these decisions.
-- Rotating quality, occupational safety and environment audits; readiness investment, certification and penalties; audit thresholds and cycles vary by difficulty.
+- Rotating quality, occupational safety and environment audits; readiness investment, certification and penalties; audit thresholds and cycles vary by difficulty. All eight market events now run inside the ZIP market calendar, including trade fairs and demand slowdowns.
 - 14-day board reviews based on deliveries and profit. Equity funding in three rounds of €35k for 15% each, dividends on positive results, buybacks, reporting and board confidence.
 - Six crisis types with deadlines, remediation or costly consequences. Deterministic game-time events; no real-world legal/compliance advice, no independent AI agents.
 - 21 skills, 24 trophies, management journal; migration of existing local/cloud saves remains backward compatible with prior state version. No paid services.
@@ -21,7 +21,7 @@ Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral
 
 ## Alpha 0.6.0 — time-based printing tycoon
 
-- 24 customers/product types, 15 skills, 16 trophies and eight weekly market events; existing save schema version 1 remains compatible.
+- 24 customers/product types, 15 skills and 16 trophies; existing save schema version 1 remains compatible.
 - Hourly production progress with pause, 1×/2×/5× speed and manual day advance. The clock stops when the page is hidden or the save/account screen is opened; no offline time.
 - Company management: loans up to €50,000, daily interest and repayments, staff training, marketing, energy efficiency, reputation-based market pressure, 14-day ledger and four career milestones.
 - Production uses the existing three machine types. Rivals are a simplified market index, not independent factory agents. Multi-factory expansion, multi-stage manufacturing routes and supplier inventory are not part of this release.
