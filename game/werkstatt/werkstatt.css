@@ -462,3 +462,5 @@ html:not([data-career]) .career-only{display:none}
 #accounts button,#accounts select,#accounts input:not([type=checkbox]) {min-height:44px}
 #accounts .statusmsg {color:var(--muted)}
 .mast button {min-height:44px}
+
+@media(max-width:900px){.mast{flex-wrap:wrap;padding:8px 12px;gap:6px}.game-head{order:3;flex:1 1 100%;justify-content:space-between;gap:5px}}
