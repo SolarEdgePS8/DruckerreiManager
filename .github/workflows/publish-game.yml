@@ -35,6 +35,9 @@ jobs:
       - name: Tycoon simulation regression
         run: node tests/tycoon.mjs
 
+      - name: CEO simulation regression
+        run: node tests/ceo.mjs
+
       - name: Cloud client unit checks
         run: node tests/cloud-client.mjs
 
