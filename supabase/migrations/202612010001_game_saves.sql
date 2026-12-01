@@ -1,7 +1,7 @@
 begin;
 create table if not exists public.game_saves (
   user_id uuid primary key references auth.users(id) on delete cascade default auth.uid(),
-  state jsonb not null check (jsonb_typeof(state) = 'object' and octet_length(state::text) <= 1000000 and state->>'v' = '1'),
+  state jsonb not null check (jsonb_typeof(state) = 'object' and octet_length(state::text) <= 1000000 and state @> '{"v":1}'::jsonb),
   revision bigint not null default 1 check (revision >= 1),
   updated_at timestamptz not null default now()
 );
