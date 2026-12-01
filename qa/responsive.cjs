@@ -54,6 +54,21 @@ page.once("dialog",d=>d.dismiss());await page.locator("#modehardcore").click();a
 page.once("dialog",d=>d.accept());await page.locator("#modehardcore").click();assert.match(await page.locator("#modedesc").innerText(),/Hardcore/);assert.match(await page.locator("#cash").innerText(),/28,000/);
 await page.locator("#navfactory").click();await page.locator("#next").click();await page.locator("#navceo").click();assert.match(await page.locator("#modedesc").innerText(),/Hardcore/);await layout("Hardcore CEO");assert.deepEqual(errors,[]);
 console.log("PASS "+name+": CEO layout, labour negotiation, wages, overtime, audits, bilingual controls, confirmed hardcore campaign");
+const careerBalance=await page.evaluate(()=>s.cash);
+await page.locator("#navworkshop").click();
+const workshop=page.frameLocator("#workshop-frame");
+await workshop.locator("[data-act=rent-first]").first().click();
+await page.waitForFunction(before=>s.cash===before-10000,careerBalance);
+await workshop.locator("[data-act=career-dividend]").click();
+await page.waitForFunction(before=>s.cash===before-9000,careerBalance);
+await page.locator("#workshop-back").click();
+await page.locator("#workshop-dialog").waitFor({state:"hidden"});
+await page.locator("#navworkshop").click();
+await workshop.locator("#play-view").waitFor({state:"visible"});
+assert.equal(await page.evaluate(()=>s.cash),careerBalance-9000);
+await page.locator("#workshop-back").click();
+assert.deepEqual(errors,[]);
+console.log("PASS "+name+": encrypted career workshop, founding capital, dividend and resume");
 await ctx.close();
 }finally{await browser.close()}}}finally{if(server)server.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});

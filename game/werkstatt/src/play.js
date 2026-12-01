@@ -1,0 +1,1246 @@
+'use strict';
+
+const el=id=>document.getElementById(id);
+const euro=new Intl.NumberFormat('de-DE',{style:'currency',currency:'EUR'});
+const decimal=new Intl.NumberFormat('de-DE',{maximumFractionDigits:1});
+const saveDate=new Intl.DateTimeFormat('de-DE',{dateStyle:'medium',timeStyle:'short'});
+const money=value=>euro.format(value);
+const number=value=>decimal.format(value);
+const safe=value=>String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const SAVE_KEY='druckschicht.tycoon.v2';
+const LEGACY_KEY='druckschicht.v1';
+const THEME_KEY='druckschicht.theme';
+const mountCache=new Map();
+const referenceTheme=window.matchMedia('(prefers-color-scheme: dark)');
+let g=null, viewMode='menu', pane='hall', speed=0, autoSlot=null, task=null, saveMessage='', timer=null, hiddenAt=0;
+let regionFocus=null, themePreference=null;
+let detailOpen=false;
+let shiftRecap=null;
+let selectedOperator=0;
+const openDetails=new Set();
+let holdRenderUntil=0;
+const RUN_REQUIRED=new Set(['staff-wait','order-do','order-wait','reassign-job','prep-pack','production-start','decision-wait','buy','print','finish','ship','machine-service','service-wait','talk']);
+function pauseBlocked(action) { return speed===0&&RUN_REQUIRED.has(action); }
+function awayBlocked(action) {
+  if(!g?.founderSchedule||founderHours(g).here)return false;
+  return action==='talk'||(!g.playerDispatch||selectedOperator===0)&&['buy','print','finish','ship'].includes(action);
+}
+const orderBids=new Map();
+let transferForm={ destination:'', lane:'raw', key:'paper', qty:'1' };
+
+function read(key,fallback) {
+  try { const value=localStorage.getItem(key); return value===null?fallback:JSON.parse(value); }
+  catch { return fallback; }
+}
+try { themePreference=localStorage.getItem(THEME_KEY); } catch { themePreference=null; }
+
+function applyTheme() {
+  const dark=(themePreference??(referenceTheme.matches?'dark':'light'))==='dark';
+  document.documentElement.dataset.theme=dark?'dark':'light';
+  el('theme').setAttribute('aria-pressed',String(dark));
+  document.querySelector('meta[name=theme-color]').setAttribute('content',dark?'#182425':'#ecf0e7');
+}
+referenceTheme.addEventListener('change',applyTheme);
+applyTheme();
+
+const findSite=()=>g?.sites.find(site=>site.id===g.selected)??g?.sites[0];
+const headlines={
+  layout:['Grundriss',''],
+  machines:['Maschinenpark','Konfiguriere Druckverfahren und baue die Weiterverarbeitung passend zum Sortiment aus.'],
+  staff:['Personal','Fähigkeiten, Schichtleistung und Löhne entwickeln sich mit der Arbeit. Neue Bewerbungen rücken nach jeder Einstellung nach.'],
+  warehouse:['Lager & Transporte','Material, Zwischenprodukte und fertige Ware teilen sich zwei getrennte Kapazitäten.'],
+  regions:['Standorte','Kaufe weitere Hallen, um neue Märkte, Lagerflächen und Lieferanten zu erschließen.'],
+  market:['Absatz','Passe Preise pro Standort an und entscheide zwischen Marktverkauf und terminierten Aufträgen.'],
+  money:['Finanzen','Verfolge Deckungsbeiträge, laufende Kosten und die Liquidität deiner Standorte.']
+};
+
+function clock(t) {
+  const minutes=480+Math.floor(t/HOUR*60+.0001);
+  return 'Tag '+sameDay(t)+' · '+String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+}
+function businessDate(t) {
+  const index=monthAt(t);
+  const day=(sameDay(t)-1)%30+1;
+  return String(day).padStart(2,'0')+'.'+String(index%12+1).padStart(2,'0')+'. · Jahr '+(Math.floor(index/12)+1);
+}
+function timeLeft(t) {
+  const m=Math.max(0,Math.ceil(t/HOUR*60));
+  return m>=60?Math.floor(m/60)+' h '+m%60+' min':m+' min';
+}
+function formatKey(key) { return safe(key??''); }
+function button(action,key,label,{primary=false,disabled=false,css=''}={}) {
+  disabled=disabled||pauseBlocked(action)||awayBlocked(action);
+  return '<button type="button" class="'+(primary?'primary ':'')+css+'" data-act="'+action+'" data-key="'+formatKey(key)+'" data-focus="'+action+'-'+formatKey(key)+'" '+(disabled?'disabled':'')+'>'+label+'</button>';
+}
+function option(value,label,selected,disabled=false) {
+  return '<option value="'+formatKey(value)+'" '+(selected?'selected ':'')+(disabled?'disabled':'')+'>'+safe(label)+'</option>';
+}
+function stat(label,value) { return '<div class="stat"><span>'+label+'</span><strong>'+value+'</strong></div>'; }
+function pill(value,cls='') { return '<span class="pill '+cls+'">'+value+'</span>'; }
+function signed(value) { return '<span class="'+(value<0?'bad':'good')+'">'+money(value)+'</span>'; }
+function meter(value,hot=false) { return '<div class="meter'+(hot?' hot':'')+'" aria-hidden="true"><i style="width:'+Math.min(100,Math.max(0,value*100))+'%"></i></div>'; }
+function heading(title,body='') { return '<div class="heading"><div><h2>'+title+'</h2>'+(body?'<p>'+body+'</p>':'')+'</div></div>'; }
+function selectChange(action,key,label,options) {
+  return '<label class="field">'+label+'<select data-change="'+action+'" data-key="'+formatKey(key)+'" data-focus="'+action+'-'+formatKey(key)+'">'+options+'</select></label>';
+}
+function mount(id,html) {
+  if(mountCache.get(id)===html) return;
+  const node=el(id);
+  const focused=node.contains(document.activeElement)?document.activeElement?.dataset.focus:null;
+  for(const detail of node.querySelectorAll('details[data-keep]')) {
+    if(detail.open)openDetails.add(detail.dataset.keep);
+    else openDetails.delete(detail.dataset.keep);
+  }
+  node.innerHTML=html;
+  for(const detail of node.querySelectorAll('details[data-keep]'))detail.open=openDetails.has(detail.dataset.keep);
+  if(focused) node.querySelector('[data-focus="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
+  mountCache.set(id,html);
+}
+function alertUser(message) {
+  if(!message) return;
+  const node=el('toast');
+  node.textContent=message;node.hidden=false;
+  clearTimeout(timer);timer=setTimeout(()=>{node.hidden=true;},4200);
+}
+
+function saves() {
+  const stored=read(SAVE_KEY,{ slots:[] });
+  return Array.isArray(stored?.slots)?stored.slots.filter(slot=>slot?.game?.version===2&&Array.isArray(slot.game.sites)):[];
+}
+function oldSave() {
+  const legacy=read(LEGACY_KEY,null);
+  return legacy?.version===1&&Number.isFinite(legacy.cash)&&Array.isArray(legacy.workers)?legacy:null;
+}
+function clearGameSaves() {
+  localStorage.removeItem(SAVE_KEY);
+  localStorage.removeItem(LEGACY_KEY);
+}
+function applyRequestedSaveReset() {
+  const reset=document.documentElement.dataset.resetSaves;
+  if(!reset)return;
+  const marker=SAVE_KEY+'.reset';
+  try {
+    if(localStorage.getItem(marker)===reset)return;
+    clearGameSaves();
+    localStorage.setItem(marker,reset);
+  } catch {
+    saveMessage='Der Browser hat das Zurücksetzen der Spielstände blockiert.';
+  }
+}
+applyRequestedSaveReset();
+function deleteSaveSlot(key) {
+  try {
+    if(key==='all')clearGameSaves();
+    else if(key==='legacy')localStorage.removeItem(LEGACY_KEY);
+    else localStorage.setItem(SAVE_KEY,JSON.stringify({ version:1,slots:saves().filter(slot=>slot.id!==key) }));
+    return true;
+  } catch {
+    alertUser('Der Spielstand konnte nicht gelöscht werden. Prüfe den Browserspeicher.');
+    return false;
+  }
+}
+function makeID() { return Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8); }
+function storeSlot(id,label,idle=false) {
+  if(!g) return false;
+  try {
+    const slots=saves().filter(slot=>slot.id!==id);
+    slots.unshift({id,label,savedAt:Date.now(),idle,auto:id===autoSlot,game:{...g,notice:''}});
+    localStorage.setItem(SAVE_KEY,JSON.stringify({ version:1,slots }));
+    saveMessage='Gespeichert um '+new Intl.DateTimeFormat('de-DE',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+    if(!el('play-view').hidden) el('save-status').textContent=saveMessage;
+    return true;
+  } catch {
+    saveMessage='Speichern fehlgeschlagen. Der Browser-Speicher ist voll oder gesperrt.';
+    if(!el('play-view').hidden) el('save-status').textContent=saveMessage;
+    return false;
+  }
+}
+function autosave(idle=speed>0) {
+  if(window.parent!==window&&g){
+    parent.postMessage({kind:'workshop-checkpoint',game:g},'*');
+    return true;
+  }
+  return autoSlot&&storeSlot(autoSlot,g.name,idle); }
+function nextShiftAfterClose(game,t) {
+  const shifts=new Set(game.sites.filter(site=>site.active).flatMap(site=>site.people.map(person=>person.shift??'legacy')));
+  if(shifts.size>1||shifts.has('legacy'))return null;
+  if(!shifts.size) {
+    const hours=founderHours({...game,t});
+    return hours.here?null:hours.nextOpen;
+  }
+  const shift=SHIFTS[[...shifts][0]];
+  const local=(t/HOUR+8)%24;
+  const open=shift.from<shift.to?local>=shift.from&&local<shift.to:local>=shift.from||local<shift.to;
+  if(open)return null;
+  const lastClose=(Math.floor((t/HOUR+8-shift.to)/24)*24+shift.to-8)*HOUR;
+  const gap=(shift.from-shift.to+24)%24;
+  return lastClose+gap*HOUR;
+}
+function runShiftStep(dt,{notify=true,stopAt=Infinity,freezeProduction=false}={}) {
+  let opening=nextShiftAfterClose(g,g.t);
+  if(opening===null) {
+    step(g,dt,true,false,freezeProduction);
+    opening=nextShiftAfterClose(g,g.t);
+  }
+  if(opening===null||opening<=g.t)return false;
+  const destination=Math.min(opening,stopAt);
+  while(g.t<destination-1e-7)step(g,Math.min(.5,destination-g.t),true,true);
+  if(notify&&destination===opening)alertUser('Feierabend übersprungen · Schichtbeginn '+clock(g.t));
+  return true;
+}
+function offline(seconds) {
+  const capped=Math.min(180,Math.max(0,seconds));
+  if(capped<5) return null;
+  const from=g.t,before=g.cash,shipped=g.shipped;
+  const completed=g.sites.reduce((sum,site)=>sum+(site.shop.completed??0),0);
+  const payrollBefore=g.total.payroll??0,taxBefore=g.total.tax??0;
+  for(let t=0;t<capped;t+=.25) runShiftStep(Math.min(.25,capped-t),{notify:false});
+  const highlight=g.sites.flatMap(site=>site.news.filter(entry=>entry.t>from).map(entry=>({...entry,site:site.id})))
+    .sort((a,b)=>b.t-a.t)[0];
+  return {from,to:g.t,cash:g.cash-before,shipped:g.shipped-shipped,
+    payroll:moneyRound(payrollBefore-(g.total.payroll??0)),tax:moneyRound(taxBefore-(g.total.tax??0)),
+    completed:g.sites.reduce((sum,site)=>sum+(site.shop.completed??0),0)-completed,highlight};
+}
+function showScreen(value) {
+  viewMode=value;
+  el('title-view').hidden=viewMode!=='menu';
+  el('found-view').hidden=viewMode!=='found';
+  el('play-view').hidden=viewMode!=='play';
+  el('exit-view').hidden=viewMode!=='exit';
+  el('game-head').hidden=viewMode!=='play';
+  if(viewMode==='play') render(true);
+  if(viewMode==='found')renderFoundation();
+}
+function renderFoundation() {
+  const choices=Object.entries(RENTALS).map(([key,rent])=>{
+    const place=REGIONS[key];
+    const floor=FLOOR_SPECS[key];
+    return '<article class="card stack rental-card"><div class="building-photo '+key+'" role="img" aria-label="Außenansicht '+place.name+'"></div><div class="rental-content stack"><div class="kicker">'+place.district+'</div><h2>'+place.name+'</h2><p>'+place.info+'</p><div class="stats">'+stat('Kaution',money(rent.deposit))+stat('Miete je Spielstunde',money(rent.rent))+stat('Grundbetrieb je Spielstunde',money(place.fixed))+stat('Druckbetrieb',districtHours(place))+stat('Grundriss',floor.width+' × '+floor.height+' Felder')+stat('Verfügbar nach Kaution',money(FOUNDING_CAPITAL-rent.deposit))+'</div>'+button('rent-first',key,'Gebäude mieten',{primary:true})+'</div></article>';
+  }).join('');
+  mount('found-options','<div class="card founding-note"><strong>'+money(FOUNDING_CAPITAL)+' Startkapital</strong></div><div class="cards">'+choices+'</div>');
+}
+function makeWorldSeed() { return Math.floor(Math.random()*0x100000000); }
+function clearQueuedAutomation(state) {
+  for(const branch of state.sites)for(const job of branch.shop.jobs) {
+    delete job.prepPack;
+    delete job.production;
+    delete job.resumeProduction;
+    delete job.resumePrepAfterCorrection;
+    delete job.retryCoordinationAt;
+  }
+}
+function restoreDispatchMode(state) {
+  if(state.dispatchControls)return;
+  if(state.playerDispatch===true) {
+    for(const branch of state.sites) {
+      for(const job of branch.shop.jobs) {
+        if(job.task?.automatic)job.task.dispatchedByPlayer=true;
+      }
+      for(const press of branch.presses) {
+        if(press.technician)press.serviceByPlayer=true;
+      }
+    }
+  }
+  state.playerDispatch??=true;
+  state.dispatchControls=true;
+  if(state.playerDispatch)clearQueuedAutomation(state);
+}
+function switchDispatchMode(manual) {
+  if(g.playerDispatch===manual)return;
+  g.playerDispatch=manual;
+  if(manual)clearQueuedAutomation(g);
+  else for(const branch of g.sites) {
+    for(const job of branch.shop.jobs) {
+      if(job.task)delete job.task.dispatchedByPlayer;
+    }
+    for(const press of branch.presses)delete press.serviceByPlayer;
+  }
+  task=null;
+  view3D.clearMoves?.();
+}
+function start(state,id=makeID(),away=0) {
+  state.worldSeed??=makeWorldSeed();
+  g=state;g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
+  restoreDispatchMode(g);
+  selectedOperator=findSite()?.shop.founderRetired?null:0;
+  view3D.clearMoves?.();
+  openDetails.clear();orderBids.clear();
+  resetLayoutTool();
+  ensureFinance(g);
+  transferForm={destination:'',lane:'raw',key:'paper',qty:'1'};
+  shiftRecap=offline(away);
+  if (el('dialog').open) el('dialog').close();
+  showScreen(state.founding?'found':'play');
+  if(!autosave(false)) alertUser(saveMessage);
+  window.scrollTo(0,0);
+}
+function leave(to='menu') {
+  if(['play','found'].includes(viewMode)&&g) {
+    if(!autosave(false)) {
+      alertUser(saveMessage);
+      return;
+    }
+  }
+  speed=0;
+  hiddenAt=0;
+  if(el('dialog').open) el('dialog').close();
+  showScreen(to);
+}
+function dialog(title,body) {
+  const panel=el('dialog');
+  el('dialog-content').innerHTML='<div class="dialog-title"><h2 id="modal-title">'+title+'</h2><button data-act="close" aria-label="Dialog schließen">×</button></div><div class="dialog-body">'+body+'</div>';
+  panel.setAttribute('aria-labelledby','modal-title');
+  if(!panel.open) panel.showModal();
+}
+function showLoad() {
+  const actions=(key,label)=>'<div class="inline save-actions">'+button('load-slot',key,label,{primary:true})+
+    button('delete-save',key,'Löschen',{css:'warn subtle'})+'</div>';
+  const rows=saves().map(slot=>'<div class="save-row"><div><h3>'+safe(slot.label)+'</h3><p class="muted">'+(slot.auto?'Autosave':'Manuell')+' · '+saveDate.format(new Date(slot.savedAt))+' · '+slot.game.sites.length+' Standort(e)</p><p class="muted">'+money(slot.game.cash)+' · '+clock(slot.game.t)+'</p></div>'+actions(slot.id,'Laden')+'</div>');
+  const legacy=oldSave();
+  if(legacy) rows.push('<div class="save-row"><div><h3>Bisheriger Spielstand</h3><p class="muted">'+money(legacy.cash)+' · '+(legacy.shipped||0)+' Stapel versandt</p></div>'+actions('legacy','Übernehmen')+'</div>');
+  dialog('Spiel laden','<p class="muted">'+rows.length+(rows.length===1?' Spielstand':' Spielstände')+'</p>'+
+    rows.join('')+(rows.length?button('delete-save','all','Alle Spielstände löschen',{css:'warn subtle'}):''));
+}
+function showSave() {
+  dialog('Spiel speichern','<form id="save-form" class="stack"><label class="field">Name des Speicherstands<input name="label" maxlength="50" required autofocus value="'+safe(g.name)+'"></label><button type="submit" class="primary">Speicherstand anlegen</button></form>');
+  el('save-form')?.querySelector('input')?.select?.();
+}
+
+function presentHeader(site) {
+  const meta=REGIONS[site.id];
+  el('shift').textContent=clock(g.t);
+  el('business-date').textContent=businessDate(g.t);
+  el('company-title').textContent=g.name;
+  el('cash').textContent=money(g.cash);
+  el('cash').classList.toggle('bad',g.cash<0);
+  mount('metrics',stat('Letzte Spielstunde',g.lastHour===null?'-':signed(g.lastHour))+
+    stat('Standorte',String(g.sites.length))+stat('Beschäftigte',String(g.sites.reduce((sum,branch)=>sum+branch.people.length,0)))+
+    stat('Versand aus Lager',number(g.shipped)));
+  el('site-title').textContent=meta.name;
+  el('save-status').textContent=saveMessage;
+  mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
+  el('detail-nav').hidden=!detailOpen;
+  el('detail-toggle').setAttribute('aria-expanded',String(detailOpen));
+  el('detail-toggle').textContent=detailOpen?'Verwaltung ▴':'Verwaltung ▾';
+  el('site-list').hidden=g.sites.length<2;
+  mount('site-list',g.sites.length<2?'':g.sites.map(branch=>'<button type="button" data-act="site" data-key="'+branch.id+'" aria-current="'+(branch===site)+'">'+REGIONS[branch.id].name+'</button>').join(''));
+  document.querySelectorAll('[data-act=speed]').forEach(item=>item.setAttribute('aria-pressed',String(Number(item.dataset.key)===speed)));
+  document.querySelectorAll('[data-act=dispatch-mode]').forEach(item=>item.setAttribute('aria-pressed',String((item.dataset.key==='manual')===g.playerDispatch)));
+  document.querySelectorAll('.tabs button').forEach(item=>item.dataset.key===pane?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current'));
+}
+function describePress(site,press) {
+  if(!pressPlaced(site,press))return 'Noch nicht aufgestellt';
+  const block=pressStartBlock(g,site,press);
+  if(block)return block;
+  if(press.reserved) return 'Für Auftrag '+press.reserved+' reserviert';
+  if(press.setup>0) return 'Rüstet · '+timeLeft(press.setup);
+  if(!room(g,site,'goods')) return 'Warenlager voll';
+  const recipe=PRODUCTS[press.product];
+  const missing=recipe.route.find(op=>!installedFinish(site,op));
+  if(missing) return FINISH[missing].name+' fehlt';
+  if(site.raw[recipe.material]<recipe.units) return MATERIALS[recipe.material][0]+' fehlt';
+  return 'Bereit';
+}
+function renderHall(site) {
+  const tipped=g.cash<0;
+  const stopped=site.presses.filter(press=>press.fault);
+  const breakdown=stopped.length?'<div class="issue"><strong>'+stopped.length+' '+(stopped.length===1?'Druckmaschine steht':'Druckmaschinen stehen')+'</strong><div class="inline">'+button('tab','machines','Betriebstechnik',{css:'small'})+'</div></div>':'';
+  const paused=speed===0?'<div class="inline pause-actions">'+button('speed',1,'Schicht starten',{primary:true})+'</div>':'';
+  const payday=monthPayment(g.t);
+  const salaryDue=payday-g.t<=24*HOUR?payrollForecast(g):0;
+  const taxDue=(g.finance?.taxBills??[]).reduce((sum,bill)=>sum+(bill.paid===null&&bill.due-g.t<=24*HOUR?bill.amount:0),0);
+  const short=salaryDue+taxDue>Math.max(g.cash,0)&&!tipped?
+    '<div class="issue"><strong>'+(salaryDue&&taxDue?'Gehälter und Steuern bald fällig':salaryDue?'Monatsgehälter bald fällig':'Steuerzahlung bald fällig')+
+    '</strong>'+button('tab','money','Liquidität prüfen',{css:'small'})+'</div>':'';
+  const creditNote=tipped?'<div class="issue"><strong>'+(spendingRoom(g)>0?'Überziehung genutzt':'Überziehungslinie ausgeschöpft')+'</strong>'+
+    button('tab','money','Finanzen',{css:'small'})+'</div>':'';
+  mount('starter-tip',paused+creditNote+short+breakdown+'<div class="founder-status">'+(site.shop.founderRetired?'Chef nur in der Geschäftsführung':founderHours(g).here?'Chef im Betrieb bis '+clock(founderHours(g).closes).split(' · ')[1]:'Chef außer Haus · zurück um 08:00')+'</div>');
+  const focused=document.activeElement;
+  if(!(focused&&el('workbench').contains(focused)&&/INPUT|SELECT/.test(focused.tagName)))mount('workbench',renderWorkbench(site));
+  const work=Object.values(site.queue).reduce((sum,queue)=>sum+count(queue),0);
+  const press=site.presses.find(machine=>printCapacity(g,site,machine))||site.presses[0];
+  const active=site.active&&speed>0;
+  el('run-badge').textContent=active?'Schicht läuft':site.active?'Uhr pausiert':'Standort pausiert';
+  el('run-badge').className='pill '+(active?'live':'');
+  const input=press?PRODUCTS[press.product].material:'paper';
+  const finish=Object.keys(FINISH).find(op=>installedFinish(site,op)&&count(site.queue[op]));
+  const cargo=shippingPick(site);
+  const lines=[
+    ['Einkauf',count(site.raw)+' / '+capacity(site,'raw')+' Materialplätze',button('buy',input,'Material kaufen',{disabled:!room(g,site,'raw')||spendingRoom(g)<materialQuote(g,site,input)}),occupied(site,'raw')/capacity(site,'raw')],
+    ['Druck',press?PRODUCTS[press.product].name+' · '+describePress(site,press):'Keine Druckmaschine',button('print',press?.id??'','Drucken',{primary:!site.shipped,disabled:!press||!printCapacity(g,site,press)}),press?.prog||0],
+    ['Weiterverarbeitung',work?work+' Paletten in Arbeit':'Wartet auf Druckware',button('finish',finish??'','Bearbeiten',{primary:!site.shipped,disabled:!finish}),work/capacity(site,'goods')],
+    ['Lager',occupied(site,'goods')+' / '+capacity(site,'goods')+' Warenplätze',button('tab','warehouse','Bestände'),occupied(site,'goods')/capacity(site,'goods')],
+    ['Versand',count(site.goods)?count(site.goods)+' versandbereit'+(cargo?' · '+PRODUCTS[cargo].name:''):'Wartet auf Fertigware',button('ship',cargo??'','Versenden',{primary:!site.shipped,disabled:!cargo}),site.shipProgress]
+  ];
+  const shown=lines.filter((_,index)=>[true,Boolean(press),work>0,occupied(site,'goods')>0,Boolean(cargo)][index]);
+  mount('stock-control',!g.playerDispatch&&site.presses.some(machine=>pressPlaced(site,machine))?button('stock-production','',site.stockProduction!==false?'Automatischen Lagerdruck stoppen':'Automatischen Lagerdruck starten',{css:'small subtle'}):'');
+  mount('flow',shown.map(([label,detail,control,value])=>'<div class="console-line"><strong>'+label+'</strong><small>'+detail+'</small>'+control+meter(value,value>.9)+'</div>').join(''));
+  const interventions=site.people.filter(person=>person.flagged);
+  const flagged=interventions.map(person=>'<div class="news-line"><span>'+safe(person.name.split(' ')[0])+' · '+HABITS[person.habit][0]+'</span>'+button('talk',person.id,'Ansprechen',{css:'small'})+'</div>').join('');
+  const news=site.news.slice(0,4).map(entry=>'<div class="news-line"><span>'+safe(entry.text)+'</span><small class="muted">'+clock(entry.t).split(' · ')[1]+'</small></div>').join('');
+  const handover=site.staffIncidents?.length?'<details class="job-more" data-keep="shift-handover"><summary>Vorfälle im Team</summary>'+site.staffIncidents.slice(0,5).map(entry=>'<div class="news-line"><span>'+safe(entry.text)+'</span><small>'+clock(entry.t)+'</small></div>').join('')+'</details>':'';
+  el('hall-radio').hidden=!(flagged||news||handover);
+  mount('news',flagged+news+handover);
+}
+function renderShiftRecap() {
+  const recap=shiftRecap;
+  el('shift-recap').hidden=!recap;
+  if(!recap)return;
+  const news=recap.highlight;
+  const payments=[recap.payroll?'Monatsgehälter '+money(recap.payroll):'',recap.tax?'Finanzamt '+money(recap.tax):''].filter(Boolean);
+  mount('shift-recap','<div class="section-title"><h2>Während du weg warst</h2>'+button('recap-close','','Schließen',{css:'small subtle'})+'</div>'+
+    '<small>'+clock(recap.from)+' bis '+clock(recap.to)+'</small><div class="recap-stats">'+
+    stat('Aufträge bezahlt',String(recap.completed))+stat('Paletten versandt',String(recap.shipped))+stat('Kassenänderung',signed(recap.cash))+'</div>'+
+    (payments.length?'<p>Abgebucht · '+payments.join(' · ')+'</p>':'')+
+    (news?'<p>'+safe(REGIONS[news.site].name)+' · '+safe(news.text)+'</p>':'')+
+    (g.cash<0?button('tab','money','Offene Zahlungen prüfen',{css:'small'}):''));
+}
+
+function pressTechnicalStats(model) {
+  const tech=PRESS_TECH[model];
+  return stat(tech.unitLabel,tech.units)+stat('Farbigkeit',tech.inkLabel)+stat('Schön- und Widerdruck',tech.duplexLabel)+stat('Medienformat',tech.format);
+}
+function pressCard(site,press) {
+  const model=PRESSES[press.model], recipe=PRODUCTS[press.product];
+  const opts=model.products.map(key=>option(key,PRODUCTS[key].name,key===press.product)).join('');
+  const state=describePress(site,press);
+  return '<article class="card stack"><div class="card-title"><h3>'+model.name+'</h3>'+pill('Nr. '+press.id)+'</div><p>'+model.method+' · '+model.batch+' Paletten/Durchlauf</p>'+
+    selectChange('recipe',press.id,'Produkt',opts)+'<p>'+MATERIALS[recipe.material][0]+' · '+productSteps(press.product)+'</p>'+
+    '<div class="stats">'+pressTechnicalStats(press.model)+stat('Status',state)+stat('Durchläufe auf Lager',String(press.runs))+stat('Verschleiß',number(press.wear||0)+' %')+meter((press.wear||0)/100,press.wear>62)+
+    (press.fault?stat('Ausfallkosten je Spielstunde',money(PRESS_DOWNTIME[press.model]))+stat('Dieser Ausfall',money((press.downtimeCost||0)+(press.downtimePending||0))):'')+'</div>'+
+    '<div class="inline">'+(!pressPlaced(site,press)?button('floor-open','p'+press.id,'Aufstellen',{primary:true}):button('print',press.id,'Auf Lager drucken',{disabled:!printCapacity(g,site,press)}))+
+    button('press-on',press.id,press.on?'Ausschalten':'Einschalten',{css:'subtle',disabled:Boolean(press.reserved)})+
+    (press.fault||press.service||press.wear?controlsForService(site,press):'')+'</div>'+maintenancePlanControls(press)+'</article>';
+}
+function renderMachines(site) {
+  const equipment=site.presses.map(press=>pressCard(site,press)).join('');
+  const market=Object.entries(PRESSES).map(([key,model])=>'<article class="card stack"><h3>'+model.name+'</h3><p>'+model.method+'</p><p>'+model.note+'</p><div class="stats">'+pressTechnicalStats(key)+stat('Palette je Lauf',String(model.batch))+stat('Betrieb je Lauf',money(model.cost))+stat('Rüstzeit',timeLeft(model.setup))+(spendingRoom(g)>=model.price?stat('Kasse nach Kauf',money(g.cash-model.price)):'')+'</div>'+button('machine',key,money(model.price)+' · kaufen',{disabled:spendingRoom(g)<model.price})+'</article>').join('');
+  const finishing=Object.entries(FINISH).map(([key,item])=>{
+    const placed=installedFinish(site,key);
+    const spare=fixtures(site).find(fixture=>fixture.type==='finish'&&fixture.ref===key&&!site.layout.places[fixture.id]);
+    const owned=site.machines[key];
+    const pending=count(site.queue[key]);
+    return '<article class="card stack"><div class="card-title"><h3>'+item.name+'</h3>'+(owned?pill(placed+'/'+owned+' aufgestellt'):'')+'</div><p>'+item.verb+' · '+item.batch+' Paletten je Lauf</p>'+(pending?'<div class="stats">'+stat('Paletten in der Warteschlange',String(pending))+meter(site.progress[key])+'</div>':'')+(spendingRoom(g)>=item.price?stat('Kasse nach Kauf',money(g.cash-item.price)):'')+'<div class="inline">'+button('finish-machine',key,money(item.price)+' · kaufen',{disabled:spendingRoom(g)<item.price})+(spare?button('floor-open',spare.id,'Aufstellen',{primary:true}):'')+(placed&&pending?button('finish',key,'Bearbeiten'):'')+'</div></article>';
+  }).join('');
+  const tech=maintenanceCrew(g,site);
+  const service=site.presses.some(press=>pressPlaced(site,press))?'<section class="card stack"><div class="card-title"><h2>Betriebstechnik</h2>'+pill(tech.length+' im Dienst')+'</div><div class="inline">'+
+    (g.playerDispatch?'':button('auto-repair','',site.shop.autoRepair?'Reparatur automatisch':'Reparatur manuell',{css:'subtle'}))+button('tab','staff','Personal einteilen')+'</div></section>':'';
+  const installed=equipment?heading('Eigene Druckmaschinen')+'<div class="cards">'+equipment+'</div>':'';
+  const printMarket=heading('Druckmaschinen kaufen')+'<div class="cards">'+market+'</div>';
+  const postpress=heading('Weiterverarbeitung')+'<div class="cards">'+finishing+'</div>';
+  return equipment?installed+service+postpress+printMarket:printMarket+postpress;
+}
+function skillCards(skills) {
+  return '<div class="role-grid">'+ROLE_KEYS.map((key,i)=>'<span>'+ROLES[key][1]+'<b>'+skills[i]+'</b></span>').join('')+'</div>';
+}
+function staffMemory(person,site) {
+  const memory=person.memory;
+  if(!memory)return '';
+  const training=Object.entries(memory.skills).filter(([,value])=>value>=1).map(([role,value])=>ROLES[role][1]+' '+Math.floor(value)+'/40');
+  const ties=Object.entries(memory.people).map(([id,link])=>{
+    const colleague=site.people.find(member=>member.id===Number(id));
+    return colleague?'<li>'+safe(colleague.name)+' · '+link.talks+' Gespräche'+(link.pranks?' · '+link.pranks+' Streiche':'')+'</li>':'';
+  }).join('');
+  return '<details data-keep="memory-'+person.id+'" class="job-more"><summary>Erfahrungen und Kontakte</summary>'+
+    (training.length?'<p>Praxis: '+training.join(' · ')+'</p>':'')+
+    '<p>'+memory.incidents+' Vorfälle · '+memory.warnings+' Gespräche mit dem Chef</p>'+
+    (ties?'<ul>'+ties+'</ul>':'')+
+    (memory.events.length?'<ul>'+memory.events.slice(0,5).map(entry=>'<li>'+safe(entry.text)+' <small>'+clock(entry.t)+'</small></li>').join('')+'</ul>':'')+'</details>';
+}
+function renderStaff(site) {
+  const crew=site.people.map(person=>{
+    const options=Object.keys(ROLES).map(key=>option(key,ROLES[key][0],key===person.role)).join('');
+    const shift=person.shift??'legacy';
+    const shifts=Object.entries(SHIFTS).filter(([key])=>key!=='legacy'||shift==='legacy').map(([key,item])=>option(key,item.name+' · '+item.hours,key===shift)).join('');
+    const alternatives=g.sites.filter(branch=>branch!==site).map(branch=>option(branch.id,REGIONS[branch.id].name,false)).join('');
+    const habit=activeHabit(g,person);
+    const companion=site.people.find(member=>member.id===person.breakWith);
+    const status=person.breakUntil>g.t?pill('Pause · '+timeLeft(person.breakUntil-g.t)+(companion?' · mit '+safe(companion.name.split(' ')[0]):''),'live'):habit?pill(person.flagged?habit[0]:'Abwesend','alert'):'';
+    return '<article class="card staff-card"><div><h3>'+safe(person.name)+' '+pill('Level '+wageLevel(person))+' '+status+' '+pill(MOODS[staffMood(g,person)])+'</h3><p>'+money(monthlyWage(person))+' / Monat · '+(onShift(person,g.t)?'Im Dienst':'Außer Dienst')+' · '+(wageLevel(person)<12?Math.floor(person.xp%18)+'/18 EP':'Höchstlevel')+'</p>'+skillCards(person.skills)+staffMemory(person,site)+'</div>'+
+      '<div class="stack">'+selectChange('role',person.id,'Einsatzbereich',options)+selectChange('shift',person.id,'Schicht',shifts)+(alternatives?selectChange('move',person.id,'Standortwechsel',option('','Standort wählen',true)+alternatives):'')+'</div>'+
+      '<div class="inline">'+(person.flagged?button('talk',person.id,'Ansprechen',{css:'small'}):'')+button('fire',person.id,'Entlassen',{css:'small subtle'})+'</div></article>';
+  }).join('');
+  const offers=candidates(g).map(person=>'<article class="card stack"><div class="card-title"><h3>'+safe(person.name)+'</h3>'+pill('Level '+person.base)+'</div>'+skillCards(person.skills)+'<div class="stats">'+stat('Monatsgehalt',money(monthlyWage({...person,xp:0,shift:site.defaultShift??'early'})))+stat('Einstellkosten',money(person.fee))+'</div>'+button('hire',person.id,'Einstellen',{primary:true,disabled:spendingRoom(g)<person.fee})+'</article>').join('');
+  const assigned=site.people.filter(person=>onShift(person,g.t)).length;
+  const activeShifts=new Set(g.sites.filter(branch=>branch.active).flatMap(branch=>branch.people.map(person=>person.shift??'legacy')));
+  const shiftNote=activeShifts.size===1&&!activeShifts.has('legacy')?'Ein-Schicht-Betrieb · Feierabend wird übersprungen.':'Schichtbeginn und Schichtende richten sich nach der Besetzung.';
+  const duty=Object.entries(SHIFTS).filter(([key])=>key!=='legacy').map(([id,item])=>'<article class="card stack"><h3>'+item.name+'</h3>'+stat('Besetzung',String(site.people.filter(person=>person.shift===id).length))+stat('Dienstzeit',item.hours)+stat('Zuschlag',Math.round((item.factor-1)*100)+' %')+button('shift-default',id,site.defaultShift===id?'Standard für neue Leute':'Als Standard wählen',{disabled:site.defaultShift===id})+'</article>').join('');
+  return heading('Team · '+site.people.length+' · '+assigned+' im Dienst',site.people.length?'Bei voller Besetzung '+money(monthlyPayroll(site))+' pro Monat':'')+'<div class="cards list">'+(crew||'<div class="card"><p>Du arbeitest an diesem Standort noch allein.</p></div>')+'</div>'+
+    '<details class="card job-more" data-keep="staff-shifts"><summary>Schichtplan</summary><p>'+shiftNote+'</p><div class="cards">'+duty+'</div></details>'+
+    heading('Bewerbungen','Die Bewerberliste ändert sich im Lauf der Spieltage.')+'<div class="cards">'+offers+'</div>';
+}
+function transferCost(site,lane) { return Math.round((lane==='raw'?95:110)*1.48**site.storage[lane]); }
+function transferFormMarkup(site) {
+  const choices=g.sites.filter(branch=>branch!==site);
+  if(!choices.length) return '<p>Umlagerungen sind möglich, sobald du einen zweiten Standort betreibst.</p>';
+  const target=choices.find(branch=>branch.id===transferForm.destination)??choices[0];
+  const types=transferForm.lane==='raw'?MATERIALS:PRODUCTS;
+  const entry=transferForm.key in types?transferForm.key:Object.keys(types)[0];
+  return '<form id="transfer-form" class="stack"><div class="inline">'+
+    '<label class="field">Ziel<select name="destination" data-form="destination">'+choices.map(branch=>option(branch.id,REGIONS[branch.id].name,branch===target)).join('')+'</select></label>'+
+    '<label class="field">Bestand<select name="lane" data-form="lane">'+option('raw','Material',transferForm.lane==='raw')+option('goods','Fertige Ware',transferForm.lane==='goods')+'</select></label>'+
+    '<label class="field">Artikel<select name="key" data-form="key">'+Object.keys(types).map(key=>option(key,(types[key].name??types[key][0])+' · '+site[transferForm.lane][key]+' verfügbar',key===entry)).join('')+'</select></label>'+
+    '<label class="field">Menge<input type="number" name="qty" min="1" step="1" max="9999" data-form="qty" value="'+safe(transferForm.qty)+'" required></label></div>'+
+    '<p id="quote"></p><button type="submit" class="primary" id="send-transfer">Umlagerung beauftragen</button></form>';
+}
+function refreshQuote() {
+  const form=el('transfer-form');
+  if(!form||pane!=='warehouse') return;
+  const fields=new FormData(form);
+  const ticket=transferQuote(g,findSite(),g.sites.find(site=>site.id===fields.get('destination')),fields.get('lane'),fields.get('key'),fields.get('qty'));
+  el('quote').textContent=ticket?money(ticket.fee)+' Fracht · Ankunft '+clock(ticket.due):'Menge, verfügbare Ware und Platz am Ziel prüfen.';
+  el('send-transfer').disabled=!ticket||spendingRoom(g)<ticket.fee;
+}
+function renderWarehouse(site) {
+  const material=Object.entries(MATERIALS).map(([key,item])=>'<tr><td>'+item[0]+'</td><td>'+site.raw[key]+'</td><td>'+money(materialQuote(g,site,key))+'</td><td>'+button('buy',key,'Bis zu 6 kaufen',{css:'small',disabled:!room(g,site,'raw')||spendingRoom(g)<materialQuote(g,site,key)})+'</td></tr>').join('');
+  const finished=Object.entries(PRODUCTS).map(([key,recipe])=>'<tr><td>'+recipe.name+'</td><td>'+Object.values(site.queue).reduce((s,queue)=>s+queue[key],0)+'</td><td>'+site.goods[key]+'</td><td>'+button('ship',key,'Versenden',{css:'small',disabled:!site.goods[key]||(!site.wholesale&&!site.demand[key]&&site.deal?.p!==key)})+'</td></tr>').join('');
+  const trips=g.transfers.map(item=>'<div class="news-line"><span>'+REGIONS[item.from].name+' → '+REGIONS[item.to].name+' · '+item.qty+' '+(item.lane==='raw'?MATERIALS[item.key][0]:PRODUCTS[item.key].name)+'</span><small class="muted">'+timeLeft(item.due-g.t)+'</small></div>').join('');
+  const lots=Object.entries(site.shop.stock).map(([key,item])=>'<tr><td>'+STOCK[key].name+'</td><td>'+number(item.qty)+' '+STOCK[key].unit+'</td><td>'+money(item.value)+'</td></tr>').join('');
+  const pool=unit=>stat(unit,number(orderStockUsed(site,unit))+' / '+number(sheetCapacity(site,unit)))+meter(orderStockUsed(site,unit)/sheetCapacity(site,unit));
+  const buffer=bufferedOrders(site).sort((a,b)=>a.due-b.due);
+  const waiting=buffer.map(job=>'<div class="news-line"><span>'+safe(BY_ORDER[job.spec].title)+' · '+safe(orderStatus(job))+'</span>'+button('hall-ticket',job.id,'Auftrag öffnen',{css:'small subtle'})+'</div>').join('');
+  return heading('Auftragslager','Separater Lagerbereich für Kundenaufträge')+
+    '<article class="card stack">'+pool('Bogen')+pool('m')+stat('Chargenplätze',buffer.length+' / '+orderBufferCapacity(site))+meter(buffer.length/orderBufferCapacity(site),buffer.length>=orderBufferCapacity(site))+waiting+
+    (lots?'<div class="table-wrap"><table><thead><tr><th>Bedruckstoff</th><th>Restmenge</th><th>Bestandswert</th></tr></thead><tbody>'+lots+'</tbody></table></div>':'<p>Material wird bei der Fertigungsplanung des Auftrags beschafft.</p>')+'</article>'+
+    heading('Lagerware','Zwischenlager und Fertigwaren belegen zusammen den Warenplatz für Lagerware. Eingehende Umlagerungen reservieren Platz.')+
+    '<div class="cards"><article class="card stack"><h3>Materiallager</h3>'+stat('Bestand / Kapazität',occupied(site,'raw')+' / '+capacity(site,'raw'))+stat('Noch frei',String(room(g,site,'raw')))+meter(occupied(site,'raw')/capacity(site,'raw'))+
+    '<div class="table-wrap"><table><thead><tr><th>Material</th><th>Platz</th><th>Preis/E.</th><th>Einkauf</th></tr></thead><tbody>'+material+'</tbody></table></div>'+
+    '<div class="inline">'+button('storage','raw',money(transferCost(site,'raw'))+' · ausbauen',{disabled:spendingRoom(g)<transferCost(site,'raw')})+(g.playerDispatch?'':button('automation','buy',site.buy?'Auto-Einkauf für Lagerdruck an':'Auto-Einkauf für Lagerdruck aus',{css:'subtle'}))+'</div></article>'+
+    '<article class="card stack"><h3>Warenlager</h3>'+stat('Bestand / Kapazität',occupied(site,'goods')+' / '+capacity(site,'goods'))+stat('Noch frei',String(room(g,site,'goods')))+meter(occupied(site,'goods')/capacity(site,'goods'))+
+    '<div class="table-wrap"><table><thead><tr><th>Produkt</th><th>In Arbeit</th><th>Fertig</th><th>Versand</th></tr></thead><tbody>'+finished+'</tbody></table></div>'+
+    '<div class="inline">'+button('storage','goods',money(transferCost(site,'goods'))+' · ausbauen',{disabled:spendingRoom(g)<transferCost(site,'goods')})+button('dock','',money(90*site.dock)+' · Rampe ausbauen',{disabled:spendingRoom(g)<90*site.dock})+'</div></article></div>'+
+    heading('Umlagerung','Verschicke Material oder Fertigware an einen anderen Standort. Ankunft und Kosten richten sich nach Strecke und Menge.')+
+    '<div class="cards"><article class="card stack"><h3>Transport beauftragen</h3>'+transferFormMarkup(site)+'</article><article class="card"><h3>Unterwegs</h3>'+(trips||'<p>Gerade sind keine Transporte unterwegs.</p>')+'</article></div>';
+}
+function districtHours(region) {
+  const hour=value=>String(value).padStart(2,'0')+':00';
+  return region.quiet?hour(region.quiet[1])+'–'+hour(region.quiet[0])+' Uhr':'Auch nachts erlaubt';
+}
+function renderRegions() {
+  const key=regionFocus??findSite().id;
+  const region=REGIONS[key], cost=expansionPrice(region);
+  const owned=g.sites.find(branch=>branch.id===key);
+  const map='<div class="city-map" role="group" aria-label="Satellitenansicht der Stadt">'+Object.entries(REGIONS).map(([id,district])=>{
+    const active=g.sites.some(branch=>branch.id===id);
+    return '<button type="button" class="map-dot" data-act="focus-region" data-key="'+id+'" data-focus="map-'+id+'" aria-pressed="'+(id===key)+'" aria-label="'+district.name+(active?' · eigener Standort':' · zum Kauf')+'" style="left:'+district.x+'%;top:'+district.y+'%;--pin:'+district.color+'"><i></i>'+district.name+'</button>';
+  }).join('')+'</div>';
+  const status=owned?(owned.lease?'Gemietet':'Eigentum'):'Zum Kauf';
+  const price=!owned?stat('Halle und Grundstück',money(region.price))+stat(region.permit[0],money(region.permit[1]))+stat('Kaufpreis gesamt',money(cost)):'';
+  const action=owned?'<div class="inline">'+button('site',key,'Halle öffnen',{primary:true})+button('site-active',key,owned.active?'Standort pausieren':'Standort fortsetzen',{css:'subtle'})+(owned.lease?button('buyout',key,'Miete ablösen · '+money(buyoutPrice(owned)),{disabled:spendingRoom(g)<buyoutPrice(owned)}):'')+'</div>':
+    '<div class="stack">'+button('region',key,'Halle kaufen · '+money(cost),{primary:true,disabled:spendingRoom(g)<cost})+
+    (spendingRoom(g)<cost?'<small class="bad">Im verfügbaren Budget fehlen '+money(cost-spendingRoom(g))+'.</small>':'')+'</div>';
+  return '<div class="region-layout">'+map+'<article class="card stack region-card"><div class="card-title"><div><div class="kicker">'+region.district+'</div><h3>'+region.name+'</h3></div>'+pill(status,owned?'live':'')+'</div><p>'+region.info+'</p><div class="stats">'+price+
+    stat('Betriebskosten je Stunde',money(owned?siteFixed(owned):region.fixed))+stat('Druckbetrieb',districtHours(region))+
+    stat('Material- / Warenplätze',region.raw+' / '+region.goods)+stat('Starke Nachfrage',region.focus.map(p=>PRODUCTS[p].name).join(', '))+
+    stat('Konkurrenz',RIVALS[key][0])+'</div>'+action+'</article></div>';
+}
+function renderMarket(site) {
+  const rivals=competition(g,site,RIVALS[site.id][1]);
+  const pulse=marketPulse(g,site);
+  const run=site.shop.campaign?.until>g.t;
+  const campaign=run?'<p>'+CAMPAIGNS[site.shop.campaign.kind][0]+' läuft bis '+clock(site.shop.campaign.until)+'.</p>':Object.entries(CAMPAIGNS).map(([key,item])=>button('campaign',key,item[0]+' · '+money(item[1]),{disabled:spendingRoom(g)<item[1]})).join('');
+  const priceCards=Object.entries(PRODUCTS).map(([key,recipe])=>{
+    const levels=[.8,.9,1,1.1,1.2,1.3];
+    const prices=levels.map(rate=>option(rate,Math.round(rate*100)+' % vom Basispreis',rate===site.prices[key])).join('');
+    const active=site.deal?.p===key;
+    return '<article class="card stack"><div class="card-title"><h3>'+recipe.name+'</h3>'+pill(site.demand[key]+' Nachfrage')+'</div><p>'+productSteps(key)+'</p><div class="stats">'+stat('Marktverkauf je Palette',money(sellPrice(g,site,key)))+stat('Restposten',money(sellPrice(g,site,key,true)))+stat('Fertig im Lager',String(site.goods[key]))+'</div>'+
+      selectChange('price',key,'Preisstrategie',prices)+(active?pill('Für Auftrag reserviert','alert'):'')+'</article>';
+  }).join('');
+  const active=site.deal;
+  const deals=active?'<article class="card stack"><h3>'+active.name+'</h3><p>'+PRODUCTS[active.p].name+' · noch '+timeLeft(active.due-g.t)+'</p>'+stat('Geliefert',active.delivered+' / '+active.qty)+stat('Auszahlung',money(active.reward))+meter(active.delivered/active.qty)+'</article>':
+    dealOffers(g,site).map((offer,i)=>'<article class="card stack"><h3>'+offer.name+'</h3><p>'+offer.qty+' Paletten '+PRODUCTS[offer.p].name+' · '+offer.hours+' Spielstunden</p>'+stat('Bei Erfüllung',money(offer.reward))+stat('Bei Verspätung',money(offer.penalty))+button('deal',i,'Auftrag annehmen',{primary:true})+'</article>').join('');
+  const sales=!g.playerDispatch&&site.people.some(person=>person.role==='sales')?'<article class="card stack"><h3>Vertrieb</h3>'+button('team-sales','',site.shop.autoSales===false?'Auftragsannahme aktivieren':'Auftragsannahme pausieren',{css:'small'})+'</article>':'';
+  return '<div class="cards">'+sales+'<article class="card stack"><h3>Konkurrenz im Viertel</h3>'+pill(pulse.name,'live')+'<p>'+pulse.text+'</p>'+stat('Konkurrent',rivals.name)+stat('Schwerpunkt',PRODUCTS[rivals.specialty].name)+stat('Preisindex',Math.round(rivals.listed*100)+' %')+(rivals.sale?'<p>Preisaktion läuft. Kunden vergleichen in diesem Segment genauer.</p>':'')+'</article><article class="card stack"><h3>Lokale Akquise</h3><p>Werbung kostet sofort. Für einige Spielstunden steigen Auftragschancen und Nachfrage.</p><div class="inline">'+campaign+'</div></article></div>'+
+    heading('Lagerverkauf')+'<div class="inline">'+(g.playerDispatch?'':button('automation','sell',site.sell?'Auto-Versand an':'Auto-Versand aus'))+button('automation','wholesale',site.wholesale?'Restpostenverkauf an':'Restpostenverkauf aus',{css:'subtle'})+'</div>'+
+    heading('Regionale Nachfrage','Sie erholt sich stündlich. Höhere Preise bremsen die Nachfrage, Vertriebskräfte verbessern Preis und Absatz.')+'<div class="cards">'+priceCards+'</div>'+
+    heading('Großaufträge','Auszahlung bei vollständiger Lieferung.')+'<div class="cards">'+deals+'</div><div class="market-contacts">'+button('shadow','','Hinterzimmer',{css:'small subtle'})+'</div>';
+}
+function financeCharts(game) {
+  let balance=game.cash;
+  const recent=game.ledger.slice(0,32);
+  const points=[{at:game.t,balance}];
+  for(const entry of recent) {
+    balance=moneyRound(balance-entry.amount);
+    points.push({at:entry.t,balance});
+  }
+  points.reverse();
+  const low=Math.min(0,...points.map(point=>point.balance));
+  const high=Math.max(0,...points.map(point=>point.balance));
+  const span=high-low||1;
+  const zero=(0-low)/span*100;
+  const bars=points.length>1?points.map(point=>{
+    const height=Math.max(.6,Math.abs(point.balance)/span*100);
+    const bottom=point.balance>=0?zero:Math.max(0,zero-height);
+    return '<span class="'+(point.balance<0?'negative':'positive')+'" style="--foot:'+bottom.toFixed(2)+'%;--size:'+height.toFixed(2)+'%" title="'+
+      safe(clock(point.at)+' · '+money(point.balance))+'"></span>';
+  }).join(''):'';
+  const groups=[
+    ['Material und Produktion',['supplies','energy','setup','prepress','postpress','waste']],
+    ['Standort und Versorgung',['fixed','electricity','water','overhead']],
+    ['Personal',['payroll','hiring']],
+    ['Investitionen',['capex']],
+    ['Zinsen und Steuern',['interest','tax','financing']]
+  ].map(([label,keys])=>({label,amount:moneyRound(keys.reduce((sum,key)=>sum-(game.total[key]??0),0))}));
+  const top=Math.max(1,...groups.map(item=>item.amount));
+  return '<div class="cards finance-charts"><figure class="card finance-chart"><figcaption><h3>Kontostand im Verlauf</h3><strong>'+signed(game.cash)+'</strong></figcaption>'+
+    (bars?'<div class="cash-bars" style="--zero:'+zero.toFixed(2)+'%" role="img" aria-label="'+safe('Kontostand von '+money(points[0].balance)+' bis '+money(game.cash))+ '">'+bars+'</div>'+
+      '<div class="chart-caption"><span>'+clock(points[0].at)+'</span><span>Letzte '+recent.length+' Buchungen</span></div>':'<p class="muted">Die ersten Buchungen erscheinen hier.</p>')+
+    '</figure><figure class="card finance-chart"><figcaption><h3>Größte Kostenblöcke</h3><small>Seit Gründung</small></figcaption>'+
+    groups.map(({label,amount})=>'<div class="expense-bar"><div><span>'+label+'</span><strong>'+money(amount)+'</strong></div>'+
+      '<i style="--fill:'+Math.max(0,amount/top*100).toFixed(2)+'%" aria-hidden="true"></i></div>').join('')+'</figure></div>';
+}
+function renderMoney(site) {
+  const finance=ensureFinance(g);
+  const bill=finance.taxBills.at(-1);
+  const payroll=payrollForecast(g);
+  const payday=monthPayment(g.t);
+  const funding=moneyRound(payroll-g.cash);
+  const revenue=(g.total.revenue||0)+(g.total.contract||0)+(g.total.orderRevenue||0)+(g.total.shadowRevenue||0);
+  const expenses=Object.keys(ACCOUNT).filter(key=>!['loan','repay','revenue','contract','orderRevenue','shadowRevenue'].includes(key));
+  const receivables=g.sites.flatMap(branch=>branch.shop.jobs.filter(job=>job.phase==='invoice').map(job=>({branch,job}))).sort((a,b)=>a.job.invoice-b.job.invoice);
+  const costs=expenses.reduce((s,key)=>s-(g.total[key]||0),0);
+  const rows=g.ledger.slice(0,44).map(item=>'<tr><td>'+clock(item.t)+'</td><td>'+(item.site?REGIONS[item.site].name:'Unternehmen')+'</td><td>'+ACCOUNT[item.type]+'</td><td>'+signed(item.amount)+'</td></tr>').join('');
+  const taxEstimate=moneyRound((operatingResult(g)-finance.taxBase-payrollAccrued(g))*TAX_RATE);
+  const nextAssessment=(Math.floor(monthAt(g.t)/12)+1)*YEAR-8*HOUR;
+  const locationRates=Object.entries(operatingRates(site)).map(([key,value])=>stat(ACCOUNT[key]+' / Betriebsstunde',money(value))).join('');
+  const receiptRows=receivables.map(({branch,job})=>'<div class="receivable-row">'+
+    stat(safe(BY_ORDER[job.spec].client)+' · '+REGIONS[branch.id].name+' · '+clock(job.invoice),money(job.price-(job.partnerBalance??0)))+
+    button('payment-wait',branch.id+'/'+job.id,'Bis Zahlung warten',{css:'small',disabled:!speed&&g.cash>=0})+
+    button('factor-at',branch.id+'/'+job.id,'Vorfinanzieren',{css:'small subtle'})+'</div>').join('');
+  return '<div class="cards finance-overview"><article class="card stack"><h3>Kasse und Kredit</h3>'+stat('Kontostand',signed(g.cash))+
+    stat('Überziehungslinie',money(overdraftLimit(g)))+stat('Für Ausgaben verfügbar',money(spendingRoom(g)))+stat('Offener Kredit',money(g.debt))+
+    stat('Freier Kreditrahmen',money(Math.max(0,loanLimit(g)-g.debt)))+stat('Zinsen je Betriebsstunde',money(interest(g)))+
+    '<div class="inline">'+button('borrow','',g.debt>=loanLimit(g)?'Kreditrahmen ausgeschöpft':money(Math.min(150,loanLimit(g)-g.debt))+' aufnehmen',{primary:true,disabled:g.debt>=loanLimit(g)})+
+    button('repay','','Bis zu 150 € tilgen',{disabled:!g.debt||g.cash<1})+'</div></article>'+
+    '<article class="card stack"><h3>Monatsgehälter</h3>'+stat('Aufgelaufen',money(payrollAccrued(g)))+stat('Voraussichtlich fällig',money(payroll))+stat('Nächste Abbuchung',businessDate(payday))+
+    (payroll>0&&funding>0?'<p class="bad">Mit dem heutigen Kassenstand fehlen '+money(funding)+'.</p>':'')+
+    (finance.lastPayroll?'<small>Zuletzt abgebucht '+money(finance.lastPayroll.total)+' am '+businessDate(finance.lastPayroll.at)+'</small>':'')+'</article>'+
+    '<article class="card stack"><h3>Finanzamt</h3>'+
+    (bill?stat('Bescheid für Jahr '+bill.year,money(bill.amount))+stat(bill.paid===null?'Fällig am':'Abgerechnet am',businessDate(bill.paid??bill.due)):'')+
+    stat('Nächster Jahresabschluss',businessDate(nextAssessment))+stat('Steuerschätzung laufendes Jahr',money(Math.max(0,taxEstimate)))+
+    '<small>Im Spiel gelten 25 % auf den positiven Betriebsgewinn aus Erlösen und laufenden Kosten. Fälligkeit sieben Spieltage nach Jahresabschluss.</small></article></div>'+
+    '<article class="card stack"><h3>Offene Forderungen</h3>'+
+    (receiptRows?stat('Nach Partnerrestzahlungen',money(receivables.reduce((sum,{job})=>sum+job.price-(job.partnerBalance??0),0)))+receiptRows:'<p>Derzeit sind keine Rechnungen offen.</p>')+'</article>'+financeCharts(g)+
+    '<details class="card job-more" data-keep="finance-costs"><summary>Betriebskosten und Ergebnis</summary><div class="cards"><section class="stack"><h3>Unternehmen</h3>'+stat('Umsatz',money(revenue))+
+    expenses.filter(key=>g.total[key]).map(key=>stat(ACCOUNT[key],money(-g.total[key]))).join('')+stat('Zahlungssaldo ohne Kredite',signed(revenue-costs))+'</section>'+
+    '<section class="stack"><h3>'+REGIONS[site.id].name+'</h3>'+locationRates+stat('Standortkosten je Betriebsstunde gesamt',money(siteFixed(site)))+
+    stat('Gehälter pro Monat bei aktueller Besetzung',money(monthlyPayroll(site)))+stat('Saldo seit Eröffnung',signed(count(site.total)))+
+    stat('Kundenaufträge abgeschlossen',String(site.shop.completed))+stat('Paletten versandt',number(site.shipped))+'</section></div></details>'+
+    '<details class="card job-more" data-keep="finance-entries"><summary>Buchungen</summary><div class="table-wrap"><table><thead><tr><th>Zeit</th><th>Standort</th><th>Buchung</th><th>Betrag</th></tr></thead><tbody>'+
+    (rows||'<tr><td colspan="4">Noch keine Buchungen</td></tr>')+'</tbody></table></div></details>';
+}
+const screens={ layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
+
+function render(force=false) {
+  if(!force&&Date.now()<holdRenderUntil)return;
+  if(viewMode!=='play'||!g)return;
+  const site=findSite();
+  presentHeader(site);
+  renderShiftRecap();
+  el('desk-pane').hidden=pane!=='desk';
+  el('hall-pane').hidden=pane!=='hall';
+  el('other-pane').hidden=['hall','desk'].includes(pane);
+  if(pane==='hall') renderHall(site);
+  else if(pane==='desk') {
+    const control=document.activeElement;
+    if(force||!(control&&el('desk-pane').contains(control)&&/INPUT|SELECT/.test(control.tagName)))mount('desk-pane',renderDesk(site));
+  }
+  else {
+    const control=document.activeElement;
+    const typing=control&&el('other-pane').contains(control)&&/INPUT|SELECT/.test(control.tagName);
+    if(force||!typing) {
+      const [title,detail]=headlines[pane];
+      mount('other-pane',(pane==='layout'?'':heading(title,detail))+screens[pane](site));
+    }
+    if(pane==='warehouse') refreshQuote();
+  }
+  if(g.notice) { alertUser(g.notice);g.notice=''; }
+}
+
+function switchPane(key) {
+  if(!['desk','hall'].includes(key)&&!(key in screens))return;
+  detailOpen=key in screens&&key!=='layout';
+  pane=key;
+  render(true);
+  window.scrollTo(0,0);
+}
+function advanceManual(role,key,operator=0) {
+  if(operator===0&&findSite()?.shop.founderRetired)return;
+  const site=findSite();
+  task={role,key:role,worker:operator,press:role==='print'?Number(key):null,
+    fixture:role==='finish'?placedForFinish(site,key,'store'):null,until:Date.now()+4800};
+  if(!g.started) { g.started=true;speed=1; }
+}
+function invest(site,type,key) {
+  if(type==='machine'&&PRESSES[key]&&spendingRoom(g)>=PRESSES[key].price) {
+    book(g,'capex',-PRESSES[key].price,site);addPress(g,site,key);report(g,site,PRESSES[key].name+' gekauft. Stellplatz im Grundriss wählen.');
+  }
+  if(type==='finish-machine'&&FINISH[key]&&spendingRoom(g)>=FINISH[key].price) {
+    book(g,'capex',-FINISH[key].price,site);site.machines[key]++;report(g,site,FINISH[key].name+' gekauft. Stellplatz im Grundriss wählen.');
+  }
+  if(type==='storage'&&['raw','goods'].includes(key)) {
+    const cost=transferCost(site,key);
+    if(spendingRoom(g)>=cost) { book(g,'capex',-cost,site);site.storage[key]++; }
+  }
+  if(type==='dock'&&spendingRoom(g)>=90*site.dock) { book(g,'capex',-90*site.dock,site);site.dock++; }
+}
+function forecastOperatingCost(game,until) {
+  if(!Number.isFinite(until)||until<=game.t)return 0;
+  let cost=0;
+  for(let boundary=(currentHour(game)+1)*HOUR;boundary<=until+1e-7;boundary+=HOUR) {
+    if(nextShiftAfterClose(game,boundary-.001)!==null)continue;
+    cost+=totalFixed(game);
+    cost+=interest(game,game.cash-cost);
+  }
+  const payday=monthPayment(game.t);
+  if(payday<=until+1e-7) {
+    const laterMonths=Math.max(0,monthAt(until)-monthAt(payday));
+    cost+=payrollForecast(game,payday)+laterMonths*game.sites.reduce((sum,site)=>sum+monthlyPayroll(site),0);
+  }
+  cost+=(game.finance?.taxBills??[]).reduce((sum,bill)=>sum+(bill.paid===null&&bill.due<=until?bill.amount:0),0);
+  return moneyRound(cost);
+}
+function waitForPayment(site,id) {
+  const job=site.shop.jobs.find(item=>item.id===id);
+  if(job?.phase!=='invoice'||!Number.isFinite(job.invoice)||!speed&&g.cash>=0)return;
+  const until=job.invoice;
+  while(job.phase==='invoice'&&g.t<until-1e-7)runShiftStep(Math.min(.5,until-g.t),{notify:false,stopAt:until,freezeProduction:!speed});
+  if(job.phase==='invoice'&&g.t>=until-1e-7)settleInvoice(g,site,job);
+  
+}
+function waitForOrder(site,id) {
+  const job=site.shop.jobs.find(item=>item.id===id);
+  const blocked=job&&orderTaskBlock(g,site,job);
+  const press=job?.task&&getOrderPress(site,job);
+  const until=blocked&&(job.task?.founderCover||job.task?.founder&&!job.task.automatic)&&!founderHours(g).here?founderHours(g).nextOpen:blocked?(press?.service&&!repairWaiting(g,site,press)?Math.max(g.t+.3,press.offline):(currentHour(g)+1)*HOUR):job?.task?.end??(job?.phase==='invoice'?job.invoice:NaN);
+  fastForward(until);
+}
+function fastForward(until,pauseAtClosing=false) {
+  if(!speed||!Number.isFinite(until)||until<=g.t)return;
+  while(g.t<until-1e-7) {
+    const stepSize=Math.min(.3,until-g.t)+(pauseAtClosing?0:.000001);
+    if(runShiftStep(stepSize,{stopAt:pauseAtClosing?until:Infinity}))break;
+  }
+  if(pauseAtClosing&&nextShiftAfterClose(g,g.t)!==null)speed=0;
+}
+function selectFixture(site,key) {
+  if(!fixtures(site).some(item=>item.id===key))return;
+  const known=site.layout.places[key];
+  layoutTool.id=key;layoutTool.r=known?.r??0;layoutTool.suggestion=null;
+  if(known){layoutTool.x=known.x;layoutTool.y=known.y;}
+}
+function commitFixture(site,x,y,r) {
+  const fixture=fixtures(site).find(item=>item.id===layoutTool.id);
+  if(fixture&&placementCells(fixture,{x,y,r}).some(cell=>view3D.occupied?.(site,...cell))) {
+    alertUser('Die Stellfläche ist gerade von Personal belegt.');
+    return;
+  }
+  const issue=moveFixture(site,layoutTool.id,x,y,r);
+  if(issue)alertUser(issue);
+  else {
+    const name=fixtures(site).find(item=>item.id===layoutTool.id).name;
+    layoutTool.suggestion=null;layoutTool.id=null;
+    alertUser(name+' steht am neuen Platz.');
+  }
+}
+document.addEventListener('pointerdown',event=>{
+  if(event.target.closest('button[data-act], summary'))holdRenderUntil=Date.now()+1000;
+});
+document.addEventListener('pointercancel',()=>{holdRenderUntil=0;});
+document.addEventListener('click',event=>{
+  holdRenderUntil=0;
+  const target=event.target.closest('button[data-act]');
+  if(!target||target.disabled)return;
+  const {act,key}=target.dataset;
+  if(pauseBlocked(act)||awayBlocked(act))return;
+  if(window.parent!==window && act==='menu'){
+    speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true},'*');return;
+  }
+  if(window.parent!==window && act==='save'){
+    autosave();alertUser('Werkstand im Karriereprofil gesichert.');return;
+  }
+  if(act==='career-dividend'&&window.parent!==window&&g.cash>=1000){
+    book(g,'equity',-1000);g.careerDividend=(g.careerDividend||0)+1000;autosave();render(true);return;
+  }
+  if(act==='theme') {
+    themePreference=document.documentElement.dataset.theme==='dark'?'light':'dark';
+    try { localStorage.setItem(THEME_KEY,themePreference); } catch {}
+    applyTheme();return;
+  }
+  if(act==='close') { el('dialog').close();return; }
+  if(act==='menu') { leave();return; }
+  if(act==='exit') { leave('exit');return; }
+  if(act==='new') {
+    dialog('Neue Druckerei gründen','<form id="new-form" class="stack"><label class="field">Firmenname<input name="name" maxlength="45" required value="Hafendruck" autofocus></label><p class="muted">Du startest ohne Gebäude, Maschinen oder Personal. Die erste Aufgabe ist die Suche nach einem geeigneten Mietobjekt.</p><button class="primary" type="submit">Gebäude suchen</button></form>');
+    return;
+  }
+  if(act==='load') { showLoad();return; }
+  if(act==='delete-save') {
+    const label=key==='all'?'Alle Spielstände':key==='legacy'&&oldSave()?'Bisheriger Spielstand':saves().find(slot=>slot.id===key)?.label;
+    if(label)dialog('Spielstände löschen','<p><strong>'+safe(label)+'</strong> '+(key==='all'?'werden':'wird')+' dauerhaft entfernt.</p><div class="inline">'+
+      button('load','','Abbrechen')+button('delete-save-confirmed',key,'Endgültig löschen',{css:'warn'})+'</div>');
+    return;
+  }
+  if(act==='delete-save-confirmed') {
+    if(deleteSaveSlot(key))showLoad();
+    return;
+  }
+  if(act==='credits') {
+    dialog('Credits','<p>Druckerei Simulator · Wirtschaftssimulation</p><p class="muted">Konzept, Programmierung und 3D-Modelle für dieses Browserspiel. Die dargestellten Firmen und Personen sind fiktiv.</p><p class="muted">Fachliche Grundlagen · <a href="https://www.cip4.org/print-automation/jdf" target="_blank" rel="noopener noreferrer">CIP4-Auftragsworkflow</a>, <a href="https://fogra.org/zertifizieren/medienvorstufe/contract-proof-creation" target="_blank" rel="noopener noreferrer">Fogra Contract Proof</a> und <a href="https://www.fespa.com/en/news-media/understanding-print-technologies-from-inkjet-screen-to-flexo-offset/" target="_blank" rel="noopener noreferrer">FESPA Druckverfahren</a>.</p><p class="muted">Inspiration für Standortentscheidungen · <a href="https://www.gog.com/en/game/pizza_connection_2" target="_blank" rel="noopener noreferrer">Pizza Connection 2</a></p>');
+    return;
+  }
+  if(act==='load-slot') {
+    if(key==='legacy') { const legacy=oldSave();if(legacy)start(migrateLegacy(legacy)); }
+    else {
+      const slot=saves().find(item=>item.id===key);
+      if(slot) start(slot.game,slot.auto?slot.id:makeID(),slot.auto&&slot.idle?(Date.now()-slot.savedAt)/1000:0);
+    }
+    return;
+  }
+  if(act==='rent-first'&&viewMode==='found'&&rentFirstSite(g,key)) {
+    ensureShop(g);showScreen('play');autosave(false);window.scrollTo(0,0);return;
+  }
+  if(viewMode!=='play'||!g) return;
+  const site=findSite();
+  const press=site.presses.find(item=>item.id===Number(key));
+  const stationRole={buy:'buy',print:'print',finish:'finish',ship:'ship'}[act];
+  if(g.playerDispatch&&stationRole) {
+    const reason=dispatchReason(g,site,stationRole,selectedOperator);
+    if(reason){alertUser(reason);return;}
+  } else if(site.shop.founderRetired&&stationRole&&!availableWorker(g,site,stationRole)) {
+    alertUser('Wartet auf '+ROLES[stationRole][0]+'. Der Chef arbeitet nur noch in der Geschäftsführung.');
+    return;
+  }
+  switch(act) {
+    case 'dispatch-mode':
+      if(key==='manual'||key==='auto')switchDispatchMode(key==='manual');
+      break;
+    case 'hall-person': {
+      if(!g.playerDispatch)break;
+      const person=site.people.find(member=>member.id===Number(key));
+      const blocked=person&&personalControlBlock(g,person);
+      if(blocked){alertUser(person.name+' · '+blocked);return;}
+      if(key==='0'||person)selectedOperator=Number(key);
+      break;
+    }
+    case 'recap-close': shiftRecap=null;break;
+    case 'save': showSave();return;
+    case 'speed':
+      if([0,1,3,6].includes(Number(key))) {
+        speed=Number(key);g.started=true;if(!speed)task=null;
+      }
+      break;
+    case 'tab': switchPane(key);return;
+    case 'hall-offers': dialog('Aufträge annehmen',orderCatalogue(site));return;
+    case 'hall-ticket':
+      g.shop.selected[site.id]=Number(key);
+      switchPane('desk');
+      return;
+    case 'hall-station': {
+      if(key==='office'){switchPane('desk');return;}
+      if(key==='breakroom'){switchPane('staff');return;}
+      const routes={raw:'warehouse',store:'warehouse',receipt:'warehouse',in:'warehouse',out:'desk',dispatch:'desk',prepress:'desk',qa:'desk'};
+      const phases={prepress:['preflight','correction','proof','approval'],qa:['qa','remedy'],dispatch:['dispatch','invoice'],out:['dispatch','invoice']};
+      const queue=site.shop.jobs.filter(job=>!['paid','cancelled'].includes(job.phase)).sort((a,b)=>queueRank(site,a)-queueRank(site,b)||a.due-b.due);
+      const nearby=queue.find(job=>phases[key]?.includes(job.phase)||(key==='p'+job.press&&['ctp','makeready','print','remedy'].includes(job.phase))||(key.startsWith('f-')&&job.phase==='finish'&&key===(job.finishFixture??placedForFinish(site,BY_ORDER[job.spec].route[job.parts],job.where))));
+      if(nearby) {
+        g.shop.selected[site.id]=nearby.id;
+        render(true);
+        el('workbench').querySelector('.bench-work button:not([disabled]), .bench-work select')?.focus();
+        return;
+      }
+      if(key.startsWith('p')&&/^p\d+$/.test(key)) {
+        const machine=site.presses.find(item=>'p'+item.id===key);
+        if(machine)dialog(PRESSES[machine.model].name,pressCard(site,machine)+button('floor-open',key,'Im Grundriss versetzen'));
+      } else if(key.startsWith('f-'))switchPane('machines');
+      else if(routes[key])switchPane(routes[key]);
+      return;
+    }
+    case 'detail-nav':
+      detailOpen=!detailOpen;
+      break;
+    case 'floor-open': selectFixture(site,key);switchPane('layout');return;
+    case 'floor-select': selectFixture(site,key);break;
+    case 'floor-clear': layoutTool.id=null;layoutTool.suggestion=null;break;
+    case 'floor-rotate': layoutTool.r=1-layoutTool.r;layoutTool.suggestion=null;break;
+    case 'floor-suggest': {
+      const floor=FLOOR_SPECS[site.id],material=site.layout.places.raw;
+      const near=material?[Math.min(floor.width-2,material.x+3),material.y]:[Math.floor(floor.width/3),Math.floor(floor.height/2)];
+      if(layoutTool.id)layoutTool.suggestion=findSpace(site,layoutTool.id,near);
+      if(!layoutTool.suggestion)alertUser('Aktuell ist keine durchgehend erreichbare Stellfläche frei.');
+      break;
+    }
+    case 'floor-apply': if(layoutTool.suggestion) {const p=layoutTool.suggestion;commitFixture(site,p.x,p.y,p.r);}break;
+    case 'floor-place': {
+      const [x,y]=key.split(',').map(Number);
+      layoutTool.x=x;layoutTool.y=y;
+      if(layoutTool.id)commitFixture(site,x,y,layoutTool.r);
+      else {
+        const existing=fixtures(site).find(item=>site.layout.places[item.id]&&placementCells(item,site.layout.places[item.id]).some(cell=>equalCell(cell,[x,y])));
+        if(existing)selectFixture(site,existing.id);
+      }
+      break;
+    }
+    case 'hall-routes': target.setAttribute('aria-pressed',String(view3D.routes()));return;
+    case 'hall-perspective': target.setAttribute('aria-pressed',String(view3D.perspective()));return;
+    case 'camera':
+      if(key==='reset') view3D.reset();
+      else if(key==='left'||key==='right') view3D.rotate(key==='left'?-.18:.18);
+      else view3D.zoom(key==='in'?.16:-.16);
+      return;
+    case 'site':
+      if(g.sites.some(branch=>branch.id===key)) { g.selected=key;selectedOperator=findSite().shop.founderRetired?null:0;task=null;resetLayoutTool();switchPane('hall'); }
+      break;
+    case 'focus-region':
+      if(Object.hasOwn(REGIONS,key)) {regionFocus=key;render(true);}
+      return;
+    case 'region':
+      if(expand(g,key)) {ensureShop(g);selectedOperator=0;task=null;regionFocus=key;resetLayoutTool();}
+      break;
+    case 'buyout': {const branch=g.sites.find(item=>item.id===key);if(branch)buyout(g,branch);break;}
+    case 'campaign': startCampaign(g,site,key);break;
+    case 'site-active': {
+      const branch=g.sites.find(other=>other.id===key);
+      if(branch) branch.active=!branch.active;
+      break;
+    }
+    case 'buy': if(buyRaw(g,site,key,6,crewRates(g,site))) advanceManual('buy',key,g.playerDispatch?selectedOperator:0);break;
+    case 'print': if(printBatch(g,site,press)) advanceManual('print',key,g.playerDispatch?selectedOperator:0);break;
+    case 'finish': if(finishBatch(g,site,key)) advanceManual('finish',key,g.playerDispatch?selectedOperator:0);break;
+    case 'ship': if(ship(g,site,key||undefined)) advanceManual('ship',key,g.playerDispatch?selectedOperator:0);break;
+    case 'machine':case 'finish-machine':case 'storage':case 'dock': invest(site,act,key);break;
+    case 'press-on': if(press&&!press.reserved)press.on=!press.on;break;
+    case 'machine-service': {
+      const [id,mode]=key.split('/');
+      const machine=site.presses.find(item=>item.id===Number(id));
+      if(!servicing(g,site,machine,mode,selectedOperator))alertUser(g.playerDispatch&&mode==='internal'?
+        'Wähle eine verfügbare Figur der Betriebstechnik. Prüfe auch das Budget.':'Service nicht verfügbar.');
+      else {
+        if(el('dialog').open)el('dialog').close();
+        alertUser('Service eingeplant.');
+      }
+      break;
+    }
+    case 'maintenance-menu':
+      if(press)dialog('Wartungsfenster',Object.keys(SHIFTS).filter(shift=>shift!=='legacy').map(shift=>button('maintenance-plan',press.id+'/'+shift,SHIFTS[shift].name+' · '+SHIFTS[shift].hours)).join(''));
+      return;
+    case 'maintenance-plan': {
+      const [id,shift]=key.split('/');
+      const machine=site.presses.find(item=>item.id===Number(id));
+      if(planMaintenance(g,machine,shift))el('dialog').close();
+      break;
+    }
+    case 'maintenance-cancel':
+      if(press){delete press.maintenancePlan;if(el('dialog').open)el('dialog').close();}
+      break;
+    case 'service-wait':
+      if(press&&!repairWaiting(g,site,press)) {
+        fastForward(press.offline);
+        if(el('dialog').open)el('dialog').close();
+      }
+      break;
+    case 'auto-repair': site.shop.autoRepair=!site.shop.autoRepair;break;
+    case 'order-board': g.shop.selected[site.id]=0;break;
+    case 'order-custom': dialog('Eigenes Angebot',customForm());return;
+    case 'factor-at': {
+      const [branchId,id]=String(key).split('/');
+      const branch=g.sites.find(item=>item.id===branchId);
+      if(branch&&factorInvoice(g,branch,branch.shop.jobs.find(job=>job.id===Number(id))))alertUser('Rechnung abzüglich Gebühr ausgezahlt.');
+      break;
+    }
+    case 'factor':
+      if(factorInvoice(g,site,site.shop.jobs.find(item=>item.id===Number(key))))alertUser('Rechnung abzüglich Gebühr ausgezahlt.');
+      break;
+    case 'prep-pack': {
+      if(g.playerDispatch)return;
+      const job=site.shop.jobs.find(item=>item.id===Number(key));
+      if(job?.phase!=='preflight'||job.task)break;
+      const issue=staffedAction(g,site,job,'preflight');
+      if(issue)alertUser(issue);
+      else if(job)job.prepPack=true;
+      break;
+    }
+    case 'order-new': {
+      const offer=orderBids.get(site.id+'/'+key)??100;
+      if(!newOrder(g,site,key,offer)) {
+        if(!orderAvailable(g,site).some(spec=>spec.id===key)&&el('dialog').open)dialog('Aufträge annehmen',orderCatalogue(site));
+        alertUser(orderAvailable(g,site).some(spec=>spec.id===key)?'Angebot abgelehnt. Der Preis ist zu hoch.':'Anfrage ist abgelaufen oder bereits vergeben.');
+      }
+      else if(el('dialog').open)el('dialog').close();
+      break;
+    }
+    case 'order-select':
+      if(site.shop.jobs.some(item=>item.id===Number(key)))g.shop.selected[site.id]=Number(key);
+      break;
+    case 'order-cancel': {
+      const job=site.shop.jobs.find(item=>item.id===Number(key));
+      if(job)dialog('Auftrag stornieren','<p>Die Vertragsgebühr beträgt '+money(Math.ceil(job.price*.07))+'. Der Standort verliert Kundenvertrauen.</p>'+
+        (job.partnerBalance?'<p>Der Restbetrag für die bereits geleistete Partnerproduktion wird fällig: '+money(job.partnerBalance)+'.</p>':'')+
+        button('cancel-confirm',job.id,'Stornierung bestätigen',{css:'warn'}));
+      return;
+    }
+    case 'cancel-confirm':
+      if(cancelJob(g,site,site.shop.jobs.find(item=>item.id===Number(key))))el('dialog').close();
+      break;
+    case 'shadow': {
+      const heat=site.shop.heat||0;
+      const offers=SHADOW.map((offer,index)=>'<article class="card stack"><h3>'+offer.name+'</h3><p>'+offer.text+'</p>'+stat('Auszahlung',money(offer.price))+stat('Prüfungsrisiko','+'+offer.risk)+button('shadow-deal',index,'Annehmen',{css:'warn',disabled:site.shop.shadowUntil>g.t} )+'</article>').join('');
+      dialog('Hinterzimmer','<p>Fragwürdige Geschäfte können deine Kasse auffüllen. Betriebsprüfungen können Sanktionen und Rufverlust auslösen.</p>'+stat('Prüfungsrisiko',String(heat))+(site.shop.shadowUntil>g.t?'<p>Neue Angebote ab '+clock(site.shop.shadowUntil)+'.</p>':'')+offers);
+      return;
+    }
+    case 'shadow-deal':
+      if(shadowDeal(g,site,Number(key)))el('dialog').close();
+      break;
+    case 'production-start': {
+      const [id,path]=key.split('/');
+      const job=site.shop.jobs.find(item=>item.id===Number(id));
+      const issue=startProduction(g,site,job,path);
+      if(issue)alertUser(issue);
+      break;
+    }
+    case 'staff-wait': fastForward(g.t+HOUR/4,true);break;
+    case 'decision-wait': {
+      const job=site.shop.jobs.find(item=>item.id===Number(key));
+      const limit=g.t+2*HOUR;
+      while(job&&(job.prepPack||job.production)&&!orderTaskBlock(g,site,job)&&!handoffWait(g,site,job)&&g.t<limit) {
+        const press=getOrderPress(site,job);
+        if(!job.task&&['makeready','print'].includes(job.phase)&&pressStartBlock(g,site,press))break;
+        if(runShiftStep(Math.min(.3,limit-g.t)))break;
+      }
+      
+      break;
+    }
+    case 'production-manual': {
+      const job=site.shop.jobs.find(item=>item.id===Number(key));
+      if(job){job.manualProduction=true;delete job.production;delete job.prepPack;delete job.productionIssue;}
+      break;
+    }
+    case 'order-do': {
+      const [id,action]=key.split('/');
+      const job=site.shop.jobs.find(item=>item.id===Number(id));
+      const problem=job?staffedAction(g,site,job,action,selectedOperator):'Auftrag nicht gefunden.';
+      if(problem===null) {
+        alertUser('Gerade ist niemand für „'+ROLES[jobWorkRole(job,action)][0]+'“ verfügbar. Prüfe Besetzung und Pausen.');
+        return;
+      }
+      if(problem){alertUser(problem);return;}
+      else if(!site.shop.founderRetired&&(!job.task?.automatic||job.task.founderCover)) {
+        const role=action==='stock'?'buy':jobWorkRole(job,action);
+        if(role)task={role,key:action,press:job.press,fixture:job.finishFixture,trip:job.task?.trip,started:Date.now(),until:Date.now()+4800};
+      }
+      break;
+    }
+    case 'reassign-job': {
+      const order=site.shop.jobs.find(job=>job.id===Number(key));
+      const role=order?.task&&jobWorkRole(order,order.task.key);
+      if(!role||!g.playerDispatch)return;
+      const reason=dispatchReason(g,site,role,selectedOperator,order);
+      if(reason){alertUser(reason);return;}
+      setTaskOperator(order,role,selectedOperator);
+      break;
+    }
+    case 'order-wait': waitForOrder(site,Number(key));break;
+    case 'payment-wait': {
+      const [siteId,id]=String(key).split('/');
+      const branch=g.sites.find(item=>item.id===siteId);
+      if(branch)waitForPayment(branch,Number(id));
+      break;
+    }
+    case 'shift-default': if(key in SHIFTS&&key!=='legacy')site.defaultShift=key;break;
+    case 'stock-production': site.stockProduction=site.stockProduction===false;break;
+    case 'automation': if(['buy','sell','wholesale'].includes(key))site[key]=!site[key];break;
+    case 'hire': if(hire(g,site,Number(key)))site.shop.staffProduction=true;break;
+    case 'team-sales': site.shop.autoSales=site.shop.autoSales===false;break;
+    case 'talk': if(intervene(g,site,Number(key))) task={role:'break',until:Date.now()+4400};break;
+    case 'fire': {
+      const person=site.people.find(member=>member.id===Number(key));
+      if(person) dialog('Personalentscheidung','<p>'+safe(person.name)+' entlassen? Das bis jetzt aufgelaufene Gehalt wird am nächsten Zahltag ausgezahlt.</p>'+button('confirm-fire',site.id+'/'+person.id,'Entlassung bestätigen',{css:'warn'}));
+      return;
+    }
+    case 'confirm-fire': {
+      const [where,id]=key.split('/');
+      const branch=g.sites.find(item=>item.id===where);
+      if(branch) branch.people=branch.people.filter(person=>person.id!==Number(id));
+      el('dialog').close();break;
+    }
+    case 'deal':
+      if(!site.deal) {
+        const offer=dealOffers(g,site)[Number(key)];
+        if(offer) {site.deal=offer;report(g,site,'Auftrag angenommen · '+PRODUCTS[offer.p].name+'.');}
+      }
+      break;
+    case 'borrow': {
+      if(drawCredit(g))alertUser('Kredit ausgezahlt. Der offene Betrag kostet Zinsen.');
+      break;
+    }
+    case 'repay': {
+      const amount=Math.max(0,Math.min(150,g.debt,Math.floor(g.cash)));
+      g.debt-=amount;book(g,'repay',-amount);break;
+    }
+    default:return;
+  }
+  render(true);
+  autosave();
+});
+document.addEventListener('change',event=>{
+  const control=event.target;
+  if(viewMode!=='play'||!g)return;
+  const site=findSite();
+  if(control.dataset.form) {
+    transferForm[control.dataset.form]=control.value;
+    if(control.dataset.form==='lane') { transferForm.key=control.value==='raw'?'paper':'flyer';render(true); }
+    refreshQuote();return;
+  }
+  const {change,key}=control.dataset;
+  if(!change)return;
+  if(change==='recipe') {
+    const press=site.presses.find(machine=>machine.id===Number(key));
+    if(!changeRecipe(g,site,press,control.value)) alertUser('Der Produktwechsel konnte nicht bezahlt werden.');
+  }
+  if(change==='role'&&control.value in ROLES) {
+    const person=site.people.find(member=>member.id===Number(key));
+    if(person) person.role=control.value;
+  }
+  if(change==='shift'&&control.value in SHIFTS) {
+    const person=site.people.find(member=>member.id===Number(key));
+    if(person)person.shift=control.value;
+  }
+  if(change==='move') {
+    const branch=g.sites.find(other=>other.id===control.value&&other!==site);
+    const person=site.people.find(member=>member.id===Number(key));
+    if(person&&branch) {
+      site.people=site.people.filter(member=>member!==person);
+      branch.people.push(person);
+      report(g,branch,person.name+' wechselt zum Standort '+REGIONS[branch.id].name+'.');
+    }
+  }
+  if(change==='price'&&key in PRODUCTS&&[.8,.9,1,1.1,1.2,1.3].includes(Number(control.value))) {
+    site.prices[key]=Number(control.value);
+  }
+  if(change==='bench-order'&&site.shop.jobs.some(job=>job.id===Number(control.value)))g.shop.selected[site.id]=Number(control.value);
+  if(change==='operator'&&g.playerDispatch) {
+    const person=site.people.find(member=>member.id===Number(control.value));
+    if(control.value==='0'||person&&onShift(person,g.t)&&!personalControlBlock(g,person))selectedOperator=Number(control.value);
+  }
+  if(change==='idle-route'&&Object.hasOwn(IDLE_ROUTES,control.value))site.shop.idleRoute=control.value;
+  if(change==='order-press') {
+    const job=site.shop.jobs.find(item=>item.id===Number(key));
+    if(job&&control.value)choosePress(site,job,control.value);
+  }
+  if(change==='order-mode'&&control.value in RUN_MODES) {
+    const job=site.shop.jobs.find(item=>item.id===Number(key));
+    if(job&&['plan','print'].includes(job.phase)&&!job.task)job.mode=control.value;
+  }
+  if(change==='order-layout'&&['best','normal','rotated'].includes(control.value)) {
+    const job=site.shop.jobs.find(item=>item.id===Number(key));
+    if(job?.phase==='plan'&&!job.task)job.orientation=control.value;
+  }
+  if(change==='floor-product'&&control.value in BY_ORDER)layoutTool.spec=control.value;
+  if(change==='order-bid'&&[90,95,100,105,110].includes(Number(control.value))) {
+    const bid=Number(control.value);
+    orderBids.set(site.id+'/'+key,bid);
+    const spec=orderAvailable(g,site).find(item=>item.id===key);
+    const margin=control.closest('.offer')?.querySelector('[data-offer-margin]');
+    if(spec&&margin)margin.innerHTML=offerMargin(spec,bid,partnerOrderBudget(g,site,spec).total);
+  }
+  if(change==='order-site') {
+    const destination=g.sites.find(branch=>branch.id===control.value);
+    const job=site.shop.jobs.find(item=>item.id===Number(key));
+    if(transferJob(g,site,destination,job))g.selected=destination.id;
+  }
+  render(true);autosave();
+});
+document.addEventListener('keydown',event=>{
+  if(pane!=='layout'||!event.target.dataset.floorCell||viewMode!=='play')return;
+  const movement={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
+  if(!movement)return;
+  event.preventDefault();
+  const site=findSite(),floor=FLOOR_SPECS[site.id];
+  const [x,y]=event.target.dataset.key.split(',').map(Number);
+  layoutTool.x=Math.min(floor.width-1,Math.max(0,x+movement[0]));
+  layoutTool.y=Math.min(floor.height-1,Math.max(0,y+movement[1]));
+  render(true);
+  el('other-pane').querySelector('[data-key="'+layoutTool.x+','+layoutTool.y+'"]')?.focus();
+});
+document.addEventListener('input',event=>{
+  if(event.target.id==='archive-filter')filterArchive(event.target.value);
+  if(event.target.dataset.form==='qty') {
+    transferForm.qty=event.target.value;
+    refreshQuote();
+  }
+});
+document.addEventListener('submit',event=>{
+  if(!['new-form','save-form','transfer-form','custom-order-form'].includes(event.target.id)) return;
+  event.preventDefault();
+  const fields=new FormData(event.target);
+  if(event.target.id==='new-form') {
+    const name=String(fields.get('name')).trim().slice(0,45);
+    if(name)start(newFounding(name,makeWorldSeed()));
+  } else if(event.target.id==='save-form') {
+    const name=String(fields.get('label')).trim().slice(0,50);
+    if(name&&storeSlot(makeID(),name)) { el('dialog').close();alertUser('Speicherstand angelegt.'); }
+    else if(name) alertUser(saveMessage);
+  } else if(event.target.id==='custom-order-form'&&viewMode==='play') {
+    const job=quoteCustom(g,findSite(),String(fields.get('template')),Number(fields.get('copies')),String(fields.get('title')??''),Number(fields.get('percent')),String(fields.get('color')??''));
+    if(job) {el('dialog').close();render(true);autosave(); }
+    else alertUser('Angebot nicht angenommen. Prüfe Auflage und Preis.');
+  } else if(g) {
+    const from=findSite(),to=g.sites.find(branch=>branch.id===fields.get('destination'));
+    if(transfer(g,from,to,fields.get('lane'),fields.get('key'),fields.get('qty'))) {
+      render(true);autosave();
+    } else alertUser('Die Umlagerung passt nicht in das Ziellager oder ist zu teuer.');
+  }
+});
+document.addEventListener('visibilitychange',()=>{
+  if(viewMode!=='play'||!g)return;
+  if(document.hidden) { hiddenAt=Date.now();autosave(); }
+  else if(hiddenAt) {
+    const result=speed?offline((Date.now()-hiddenAt)/1000):null;
+    hiddenAt=0;
+    if(result)shiftRecap=result;
+    
+    render(true);autosave();
+  }
+});
+window.addEventListener('pagehide',()=>{ if(viewMode==='play'&&g)autosave(); });
+const view3D=createFactoryView(el('factory'),el('factory-overlay'),()=>{
+  const site=findSite();
+  return { g,site,speed,operator:selectedOperator,action:speed&&task?.until>Date.now()?task:null,voice:site?.voice?.until>g?.t?site.voice:null };
+},(site,id,cell)=>{
+  if(!speed){alertUser('Starte die Schicht, um Figuren zu bewegen.');return false;}
+  if(!cell){alertUser('Wähle ein freies Hallenfeld.');return false;}
+  if(!site.active){alertUser('Dieser Standort ist pausiert.');return false;}
+  if(id===0) {
+    if(!founderHours(g).here||site.shop.jobs.some(job=>job.task?.founderCover)){
+      alertUser('Der Chef ist gerade nicht frei.');return false;
+    }
+  } else {
+    const person=site.people.find(member=>member.id===id);
+    const reason=person?dispatchReason(g,site,person.role,id):'Diese Figur ist nicht mehr am Standort.';
+    if(reason){alertUser(reason);return false;}
+  }
+  return true;
+});
+setInterval(()=>{
+  if(viewMode!=='play'||!g||document.hidden||!speed)return;
+  for(let i=0;i<speed;i++) {
+    const jumped=runShiftStep(.2);
+    if(jumped)break;
+  }
+  render();
+},200);
+setInterval(()=>{ if(viewMode==='play'&&g&&!document.hidden)autosave(); },5000);
+
+// A career workshop belongs to the active manager profile, including its cloud save.
+if(window.parent!==window){
+ document.documentElement.dataset.career='true';
+ window.addEventListener('message',event=>{
+  if(event.source!==parent)return;
+  if(event.data?.kind==='career-start'&&!g){
+   start(event.data.game||newFounding(String(event.data.name),makeWorldSeed()));
+  }else if(event.data?.kind==='career-close'&&g){
+   speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true},'*');
+  }
+ });
+ parent.postMessage({kind:'workshop-ready'},'*');
+}

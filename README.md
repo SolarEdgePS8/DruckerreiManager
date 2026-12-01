@@ -1,3 +1,11 @@
+## 3D-Werkhalle in der Karriere
+
+Über **3D-Werkhalle** gründest du aus deinem aktiven Profil eine Niederlassung. Bei der ersten Anmietung fließen 10.000 € aus der Zentrale in das Werk. Von diesem Budget bezahlst du Kaution, Personal, Material und Maschinen. Freie Mittel kannst du in Schritten zu 1.000 € an die Zentrale auszahlen. Bezahlte Werkaufträge zählen für Erfahrung, Ruf und Lieferziele. Mit jeder simulierten Werkstunde läuft auch die Zentrale eine Stunde weiter. Im Management pausiert die Werkhalle.
+
+Das Profil speichert die komplette Werkhalle mit der Karriere, auch beim Export oder beim bestehenden Cloud-Abgleich. Die Werkstattoberfläche ist deutsch. Die Hauptkarriere bietet Deutsch und Englisch.
+
+Die Module und Grafiken unter `game/werkstatt/` sind Teil der verschlüsselten Einzeldatei. `scripts/configure-cloud.mjs` bündelt sie vor der Veröffentlichung. `node game/werkstatt/tests/model.cjs` prüft die Wirtschaftssimulation. Die Abnahme in `qa/responsive.cjs` prüft die Integration auch nach dem Entschlüsseln.
+
 # DruckereiManager
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.

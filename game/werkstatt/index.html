@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#182425">
+  <title>Druckerei Simulator · Wirtschaftssimulation</title>
+  <link rel="stylesheet" href="werkstatt.css">
+  
+  
+  
+  
+  
+  
+  
+</head>
+<body>
+  <header class="mast">
+    <button type="button" class="wordmark" data-act="menu" aria-label="Druckerei Simulator, Hauptmenü"><span>DS</span><b>Druckerei Simulator</b></button>
+    <div id="game-head" class="game-head" hidden>
+      <div class="clock"><div id="shift"></div><small id="business-date"></small></div>
+      <div class="speed" role="group" aria-label="Spieltempo"><button data-act="speed" data-key="0" aria-label="Pause">Ⅱ</button><button data-act="speed" data-key="1">1×</button><button data-act="speed" data-key="3">3×</button><button data-act="speed" data-key="6">6×</button></div>
+      <div class="dispatch-mode" role="group" aria-label="Produktionssteuerung"><button type="button" data-act="dispatch-mode" data-key="manual" title="Figuren auswählen und Arbeitsschritte selbst zuteilen">Manuell</button><button type="button" data-act="dispatch-mode" data-key="auto" title="Das Personal koordiniert und übernimmt die Arbeit">Automatik</button></div>
+      <button type="button" class="career-only" data-act="career-dividend">1.000 € an Zentrale</button><button type="button" class="subtle save-top" data-act="save">Speichern</button>
+    </div>
+    <button type="button" class="subtle theme" id="theme" data-act="theme" aria-pressed="true">Dunkelmodus</button>
+  </header>
+
+  <main id="title-view" class="title-view">
+    <div class="title-art" aria-hidden="true">
+      <div class="registration reg-one"></div><div class="registration reg-two"></div>
+      <div class="plate plate-one"></div><div class="plate plate-two"></div><div class="plate plate-three"></div>
+      <div class="paper-strip"></div><div class="paper-stack"></div>
+    </div>
+    <div class="title-content">
+      <div class="kicker">WIRTSCHAFTSSIMULATION</div>
+      <h1>Druckerei<br><span>Simulator</span></h1>
+      <p>Finde deine ersten Kunden. Produziere selbst, arbeite mit Partnerwerken oder spezialisiere dich auf eine Nische.</p>
+      <div class="menu-actions" aria-label="Hauptmenü">
+        <button type="button" class="primary" data-act="new">Neues Spiel starten</button>
+        <button type="button" data-act="load">Spiel laden</button>
+        <button type="button" data-act="credits">Credits</button>
+        <button type="button" data-act="exit">Spiel verlassen</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="found-view" class="found-view" hidden>
+    <div class="kicker">GRÜNDUNG</div><h1>Wo eröffnest du?</h1>
+    <p>Du hast noch keine Betriebsstätte. Vergleiche die Mietobjekte und entscheide, wie viel Platz du zu Beginn bezahlen kannst.</p>
+    <div id="found-options"></div>
+    <button type="button" class="subtle" data-act="menu">Zurück zum Hauptmenü</button>
+  </main>
+
+  <main id="play-view" class="workspace" hidden>
+      <header class="site-context">
+        <div class="site-identity">
+          <div id="company-title" class="kicker"></div>
+          <h1 id="site-title"></h1>
+          <div id="site-list" class="site-list" aria-label="Standort wechseln" hidden></div>
+        </div>
+        <div class="site-tools">
+          <button type="button" class="cash-link" data-act="tab" data-key="money" aria-label="Kasse und Finanzen"><small>Kasse</small><span id="cash" class="money"></span></button>
+          <details class="site-figures">
+            <summary>Betriebsübersicht</summary>
+            <div class="site-figures-panel card"><div id="metrics" class="stats"></div><div id="site-summary"></div><small id="save-status"></small></div>
+          </details>
+        </div>
+      </header>
+        <nav class="tabs main-tabs" aria-label="Hauptbereiche">
+          <button data-act="tab" data-key="hall">Werkhalle</button><button data-act="tab" data-key="desk">Aufträge</button><button data-act="tab" data-key="layout">Grundriss</button><button data-act="detail-nav" id="detail-toggle" aria-controls="detail-nav" aria-expanded="false">Verwaltung ▾</button>
+        </nav>
+        <nav class="tabs detail-nav" id="detail-nav" aria-label="Betriebsbereiche" hidden>
+          <button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
+        </nav>
+        <section id="shift-recap" class="card shift-recap" aria-label="Rückkehr zur Schicht" hidden></section>
+        <section id="desk-pane"></section>
+        <section id="hall-pane" hidden>
+          <div class="hall-grid">
+            <figure class="factory">
+              <div class="factory-toolbar"><div class="camera" role="group" aria-label="3D-Kamera"><button type="button" data-act="camera" data-key="left" aria-label="Links drehen">↶</button><button type="button" data-act="camera" data-key="right" aria-label="Rechts drehen">↷</button><button type="button" data-act="camera" data-key="out" aria-label="Verkleinern">−</button><button type="button" data-act="camera" data-key="in" aria-label="Vergrößern">+</button><button type="button" data-act="camera" data-key="reset">Reset</button></div><button type="button" class="small" data-act="hall-routes" aria-pressed="false">Materialwege</button><button type="button" class="small" data-act="hall-perspective" aria-pressed="false">Nahansicht</button></div>
+              <div class="scene"><canvas id="factory" width="960" height="510" aria-label="Drehbare 3D-Werkhalle mit begehbaren Arbeitsbereichen">Die Produktionswerte stehen neben der Halle.</canvas><div id="factory-overlay" class="factory-overlay"><div class="bubble" aria-hidden="true" hidden></div><div class="bubble reply" aria-hidden="true" hidden></div><div class="crowd" hidden></div><div class="fallback">WebGL ist auf diesem Gerät nicht verfügbar.</div></div></div>
+              <figcaption>Station anklicken · Ansicht zum Drehen ziehen</figcaption>
+            </figure>
+            <section class="station-panel"><div class="section-title"><h2>Arbeitstisch</h2><span id="run-badge" class="pill"></span></div><div id="starter-tip"></div><div id="workbench"></div><details class="shop-stock"><summary>Fertigung fürs Lager</summary><div id="stock-control"></div><div id="flow"></div></details></section>
+          </div>
+          <div class="after-hall" id="hall-radio" hidden><section class="card news"><h2>Hallenfunk</h2><div id="news"></div></section></div>
+        </section>
+        <section id="other-pane" hidden></section>
+  </main>
+
+  <main id="exit-view" class="exit-view" hidden><div class="card exit-card"><h1>Spiel beendet</h1><p>Du kannst diesen Browser-Tab jetzt schließen.</p><button type="button" class="primary" data-act="menu">Zum Hauptmenü</button></div></main>
+  <dialog id="dialog"><div id="dialog-content"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="src/model.js"></script>
+<script src="src/orders.js"></script>
+<script src="src/floorplan.js"></script>
+<script src="src/factory.js"></script>
+<script src="src/desk.js"></script>
+<script src="src/plan-ui.js"></script>
+<script src="src/play.js"></script>
+</body>
+</html>

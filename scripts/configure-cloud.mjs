@@ -1,5 +1,8 @@
 import fs from "node:fs";
 const file=process.argv[2]||"game/index.html";
+import path from 'node:path';
+import {bundleWorkshop} from './bundle-workshop.mjs';
+fs.writeFileSync(file,bundleWorkshop(fs.readFileSync(file,'utf8'),path.join(path.dirname(file),'werkstatt')));
 const defaults=fs.existsSync("game/cloud-config.json")?JSON.parse(fs.readFileSync("game/cloud-config.json","utf8")):{};
 const overridden=!!(process.env.SUPABASE_URL||process.env.SUPABASE_PUBLISHABLE_KEY);
 const url=overridden?process.env.SUPABASE_URL||"":defaults.url||"",key=overridden?process.env.SUPABASE_PUBLISHABLE_KEY||"":defaults.key||"";
