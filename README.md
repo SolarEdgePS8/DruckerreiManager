@@ -2,7 +2,17 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
-## Alpha 0.5.0 — invite accounts (development)
+## Alpha 0.6.0 — time-based printing tycoon
+
+- 24 customers/product types, 15 skills, 16 trophies and eight weekly market events; existing save schema version 1 remains compatible.
+- Hourly production progress with pause, 1×/2×/5× speed and manual day advance. The clock stops when the page is hidden or the save/account screen is opened; no offline time.
+- Company management: loans up to €50,000, daily interest and repayments, staff training, marketing, energy efficiency, reputation-based market pressure, 14-day ledger and four career milestones.
+- Production uses the existing three machine types. Rivals are a simplified market index, not independent factory agents. Multi-factory expansion, multi-stage manufacturing routes and supplier inventory are not part of this release.
+- Pre-release test runs [46749881903](https://github.com/SolarEdgePS8/DruckerreiManager/actions/runs/46749881903) and [46749805050](https://github.com/SolarEdgePS8/DruckerreiManager/actions/runs/46749805050) passed; exact synthetic account fixtures removed. Source and database acceptance are distinct from production deployment.
+- Cloud authorization requires server-issued account approval; direct signup attempts must additionally be disabled in Supabase Auth settings. See [account administration](docs/invite-accounts.md).
+- All gameplay, mobile and cloud regressions must pass before publishing the encrypted bundle. Browser profiles are automated emulations, not physical devices.
+
+## Alpha 0.5.0 — invite account implementation
 
 - Free username/password accounts via a Supabase Edge Function; no SMTP provider, personal email or paid plan is required.
 - The owner creates single-use invitations with an expiration date. Only SHA-256 hashes of 256-bit invitation and recovery codes are stored. No code/password in source control.
@@ -12,7 +22,7 @@ Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschine
 - Invitations are claimed atomically before account creation. A consumed invitation is not automatically reissued if an upstream operation fails. The owner can generate a replacement.
 - Account service uses built-in Supabase Auth and server-only credentials. Private tables and RPCs are not available to ordinary clients.
 
-See [invitation administration](docs/invite-accounts.md). The new UI is not released until the real integration and encrypted release tests pass.
+See [invitation administration](docs/invite-accounts.md). The invite account UI is included in the 0.6.0 release candidate.
 
 ## Alpha 0.4.0 — closed cloud beta
 
@@ -51,7 +61,7 @@ See [cloud setup and acceptance criteria](docs/cloud-setup.md).
 
 Bei jeder Änderung am Spiel vor der Veröffentlichung:
 
-1. `node tests/smoke.mjs`: Spiellogik.
+1. `node tests/smoke.mjs` und `node tests/tycoon.mjs`: 32 Tests einschließlich 365-Tage-Simulation; zusätzlich `node tests/cloud-client.mjs`.
 2. Verschlüsselung mit dem GitHub-Secret GAME_PASSWORD, bytegenauer Entschlüsselungsvergleich.
 3. `node qa/responsive.cjs`: Chromium Desktop (1440), Android (360), WebKit iPhone und Tablet (768). Passwortschutz, Layout ohne horizontalen Überlauf, Touch-Ziele, Spiellogik, Skilltree, Trophäen, Sprachwechsel, Export/Import, ungültige Dateien und Persistenz prüfen.
 4. Ausschließlich den geprüften verschlüsselten Bundle veröffentlichen. Bei fehlgeschlagenen Tests bleibt die bisherige Website unverändert.
