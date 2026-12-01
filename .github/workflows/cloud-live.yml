@@ -1,0 +1,26 @@
+name: Live Supabase integration acceptance
+on:
+  push:
+    branches: ['feature/cloud-accounts']
+    paths: ['.github/workflows/cloud-live.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install browser and ephemeral fixture dependencies
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1 bcryptjs@3.0.2
+          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Live authenticated integration and multi-device UX
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+          BCRYPT_MODULE: ${{ runner.temp }}/browser-test/node_modules/bcryptjs
+        run: node qa/cloud-live.cjs
