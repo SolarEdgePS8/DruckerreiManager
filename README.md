@@ -2,8 +2,35 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
-## Projektstatus
+## Alpha 0.2.0
 
-In Entwicklung. Dieses private Repository dient der Entwicklung und Versionsverwaltung des Spiels.
+- Desktop-, Tablet- und Smartphone-Oberfläche, Touch-Ziele mindestens 44 CSS-Pixel.
+- Deutsch / English, Sprache wird im Spielstand gespeichert.
+- Skill-Manager mit drei Entwicklungszweigen, XP, neun Skills mit wirtschaftlichen Effekten und Voraussetzungen.
+- Neun Trophäen, dauerhaft im Spielstand gespeichert.
+- Automatischer lokaler Spielstand, zusätzlicher manueller Speicherplatz, JSON-Export und -Import (geräteübergreifender Transfer).
+- Kompatibilität mit bestehenden Alpha-0.1-Spielständen; frühere Tagebucheinträge bleiben im Original erhalten.
+- Einzelspieler, kein Cloud-Sync; Spielstände sind nicht für kompetitive Online-Ranglisten manipulationssicher.
 
-Die spielbare Version soll getrennt vom Quellcode über eine passwortgeschützte Website bereitgestellt werden.
+## Entwicklung
+
+`game/index.html` ist der eigenständige HTML-Spielbundle. Änderungen auf einem Entwicklungsbranch erstellen, testen und per Pull Request in main übernehmen.
+
+## Verbindliche Release-Prüfung
+
+Bei jeder Änderung am Spiel vor der Veröffentlichung:
+
+1. `node tests/smoke.mjs`: Spiellogik.
+2. Verschlüsselung mit dem GitHub-Secret GAME_PASSWORD, bytegenauer Entschlüsselungsvergleich.
+3. `node qa/responsive.cjs`: Chromium Desktop (1440), Android (360), WebKit iPhone und Tablet (768). Passwortschutz, Layout ohne horizontalen Überlauf, Touch-Ziele, Spiellogik, Skilltree, Trophäen, Sprachwechsel, Export/Import, ungültige Dateien und Persistenz prüfen.
+4. Ausschließlich den geprüften verschlüsselten Bundle veröffentlichen. Bei fehlgeschlagenen Tests bleibt die bisherige Website unverändert.
+5. Live-Deployment und Live-URL prüfen. Browseremulation ersetzt keine ergänzenden Tests auf realen Endgeräten.
+
+## Deployment
+
+Privater Quellcode, öffentliche verschlüsselte Website:
+https://solaredgeps8.github.io/DruckereiManager-Play/
+
+Der Workflow `Publish encrypted game` nutzt GAME_PASSWORD und DEPLOY_TOKEN. Bei HTTP 403 muss der Fine-grained Token für das öffentliche Repository Contents: Read and write erhalten. Als Recovery wird die verifizierte verschlüsselte Datei auf dem privaten Branch `encrypted-release` unter `release/index.html` hinterlegt. Eine manuelle Veröffentlichung darf nur nach erfolgreichem Browser-Gate erfolgen.
+
+Kein Passwort oder Token im Repository hinterlegen. Ein starkes, zufälliges Spielpasswort verwenden; statische Verschlüsselung kann offline angegriffen werden und autorisierte Spieler können entschlüsselten Code extrahieren.
