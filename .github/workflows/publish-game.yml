@@ -7,6 +7,7 @@ on:
     paths:
       - 'game/**'
       - 'tests/**'
+      - 'qa/responsive.cjs'
       - '.github/workflows/publish-game.yml'
 
 permissions:
@@ -19,8 +20,8 @@ concurrency:
 jobs:
   publish:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - name: Checkout private source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -74,6 +75,18 @@ jobs:
           (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false --short --salt "$SALT" -d "$RUNNER_TEMP/decrypted-check")
           cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
           rm -rf "$RUNNER_TEMP/decrypted-check"
+
+      - name: Install browser regression tools
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
+          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+
+      - name: Require desktop and mobile regression tests before staging
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+          QA_HTML: ${{ runner.temp }}/encrypted-game/index.html
+        run: node qa/responsive.cjs
 
       - name: Save verified encrypted release in private staging branch
         env:
