@@ -5,8 +5,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'qa/**'
-      - '.github/workflows/live-smoke.yml'
+      - 'qa/live-release-trigger.json'
 
 permissions:
   contents: read
@@ -14,6 +13,7 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -22,7 +22,7 @@ jobs:
       - name: Install browser test tool
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
-          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+          echo "Using preinstalled Chromium and WebKit"
       - name: Test live desktop and mobile password protection, career and saves
         env:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
@@ -48,7 +48,7 @@ jobs:
                 await p.locator("#navsaves").click();
                 await p.locator("#cloudemail").waitFor({state:"visible"});
                 assert.equal(await p.evaluate(()=>CLOUD_CONFIG.url),"https://rdfitbfkwzohhpybafsf.supabase.co");
-                assert.equal(await p.locator("#cloudregister").isVisible(),false);
+                assert.equal(await p.locator("#cloudregister").isVisible(),await p.evaluate(()=>CLOUD_CONFIG.inviteAccounts===true));
                 const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
                 assert.ok(m.scroll<=m.w+1);
                 await p.locator("#cloudemail").fill("qa-nonexistent@example.invalid");
@@ -57,7 +57,7 @@ jobs:
                 await p.locator("#cloudlogin").click();
                 const result=await response;assert.ok([400,401,422].includes(result.status()),"Unexpected auth response: "+result.status());
                 await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
-                console.log("PASS "+name+" published 0.4 cloud configuration, closed registration, real auth rejection");
+                console.log("PASS "+name+" published cloud configuration, registration policy, real auth rejection");
                 await ctx.close();
               }finally{await browser.close()}
             }

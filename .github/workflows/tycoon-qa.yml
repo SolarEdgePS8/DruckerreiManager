@@ -1,0 +1,98 @@
+name: Tycoon pre-release acceptance
+on:
+  push:
+    branches: [feature/live-tycoon]
+    paths: ['game/**','qa/**','tests/**','.github/workflows/tycoon-qa.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tycoon-qa
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.56.1-noble
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node tests/smoke.mjs && node tests/tycoon.mjs && node tests/cloud-client.mjs
+      - name: Install pinned encryption tool
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.4 yargs@17.7.2
+
+      - name: Check encryption CLI compatibility
+        run: |
+          node --version
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --version
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --help > /dev/null
+
+      - name: Configure cloud service if enabled
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          cp game/index.html "$RUNNER_TEMP/cloud-source.html"
+          node scripts/configure-cloud.mjs game/index.html
+
+      - name: Encrypt single HTML bundle
+        working-directory: game
+        env:
+          STATICRYPT_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "$STATICRYPT_PASSWORD" ]]; then
+            echo "::error::GAME_PASSWORD secret is missing"
+            exit 1
+          fi
+          test -s index.html
+          SALT=$(openssl rand -hex 16)
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html \
+            -d "$RUNNER_TEMP/encrypted-game" --config false --remember false --short --salt "$SALT" \
+            --template-title "DruckereiManager" \
+            --template-instructions "Bitte gib das Spielpasswort ein." \
+            --template-placeholder "Passwort" \
+            --template-button "Spiel freischalten" \
+            --template-error "Falsches Passwort." \
+            --template-color-primary "#2563eb" \
+            --template-color-secondary "#101827"
+          test -s "$RUNNER_TEMP/encrypted-game/index.html"
+          if cmp -s index.html "$RUNNER_TEMP/encrypted-game/index.html"; then
+            echo "::error::Encryption did not change the input"
+            exit 1
+          fi
+          grep -qi staticrypt "$RUNNER_TEMP/encrypted-game/index.html"
+          if grep -Fq "WERK 01 • ISOMETRISCHE ANSICHT" "$RUNNER_TEMP/encrypted-game/index.html"; then
+            echo "::error::Plaintext game content detected"
+            exit 1
+          fi
+          (cd "$RUNNER_TEMP/encrypted-game" && "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" index.html --decrypt --config false --short --salt "$SALT" -d "$RUNNER_TEMP/decrypted-check")
+          cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
+          rm -rf "$RUNNER_TEMP/decrypted-check"
+
+      - name: Install browser regression tools
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
+          echo "Using preinstalled Chromium and WebKit"
+
+      - name: Require desktop and mobile regression tests before staging
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+          QA_HTML: ${{ runner.temp }}/encrypted-game/index.html
+        run: node qa/responsive.cjs
+
+      - name: Cloud UI regression on desktop and mobile
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: |
+          cp game/index.html "$RUNNER_TEMP/configured-game.html"
+          cp "$RUNNER_TEMP/cloud-source.html" game/index.html
+          node qa/cloud-browser.cjs
+          cp "$RUNNER_TEMP/configured-game.html" game/index.html
+

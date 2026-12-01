@@ -22,8 +22,8 @@ await page.locator("#shifttwo").click();assert.equal(await page.locator("#shiftt
 await page.locator("#zoneoffice").click();await page.locator("#viewskills").waitFor({state:"visible"});await page.locator("#navfactory").click();assert.equal(await page.locator("[data-zone]").count(),3);
 await page.locator("[data-select-machine='1']").click();assert.match(await page.locator("#selection").innerText(),/Digitaldruck/);
 await page.locator("[data-accept]").first().click();await page.locator("[data-priority]").first().click();for(let i=0;i<5;i++)await page.locator("#next").click();assert.match(await page.locator("#day").innerText(),/Tag 6/);
-await page.locator("#navskills").click();await layout("skills");assert.equal(await page.locator("[data-skill]").count(),9);await page.locator("[data-skill=lean]").click();assert.match(await page.locator("[data-skill=lean]").innerText(),/Freigeschaltet/);
-await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),9);assert.ok(await page.locator(".trophy.earned").count()>=1);
+await page.locator("#navskills").click();await layout("skills");assert.equal(await page.locator("[data-skill]").count(),15);await page.locator("[data-skill=lean]").click();assert.match(await page.locator("[data-skill=lean]").innerText(),/Freigeschaltet/);
+await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),16);assert.ok(await page.locator(".trophy.earned").count()>=1);
 await page.locator("#language").selectOption("en");assert.match(await page.locator("#navskills").innerText(),/Skill manager/);assert.match(await page.locator("#day").innerText(),/Day 6/);await layout("english trophies");
 await page.locator("#navsaves").click();await layout("saves");await page.locator("#manualsave").click();assert.match(await page.locator("#savestatus").innerText(),/Manual save created/);
 const downloadPromise=page.waitForEvent("download");await page.locator("#exportsave").click();const download=await downloadPromise;const path=await download.path();const save=JSON.parse(fs.readFileSync(path,"utf8"));assert.equal(save.day,6);assert.ok(save.skills.includes("lean"));assert.equal(save.lang,"en");
@@ -32,6 +32,17 @@ await page.locator("#savefile").setInputFiles({name:"invalid.json",mimeType:"app
 await page.locator("#username").fill("Second Player");await page.locator("#createprofile").click();assert.match(await page.locator("#activeprofile").innerText(),/Second Player/);assert.match(await page.locator("#day").innerText(),/Day 1/);await page.locator("#username").fill("second player");await page.locator("#createprofile").click();assert.match(await page.locator("#profilestatus").innerText(),/already exists/);await page.locator("#profileselect").selectOption("test player");await page.locator("#switchprofile").click();assert.match(await page.locator("#day").innerText(),/Day 6/);assert.match(await page.locator("#activeprofile").innerText(),/Test Player/);
 await page.locator("#logout").click();await page.locator("#staticrypt-password").waitFor({state:"visible"});await login();assert.match(await page.locator("#day").innerText(),/Day 6/);assert.match(await page.locator("#navskills").innerText(),/Skill manager/);assert.match(await page.locator("#activeprofile").innerText(),/Test Player/);await layout("english factory");assert.deepEqual(errors,[]);
 console.log("PASS "+name+": login, wrong password, layout, touch targets, gameplay, skills, trophies, language, export/import, invalid save, profiles, profile isolation, zoom, shifts, zones, job controls, reload");
+await page.locator("#navbusiness").click();await layout("company");
+const cashBefore=await page.locator("#cash").innerText();
+await page.locator("#loan").click();assert.notEqual(await page.locator("#cash").innerText(),cashBefore);assert.match(await page.locator("#bankinfo").innerText(),/10,000/);
+await page.locator("#repay").click();assert.equal(await page.locator("#cash").innerText(),cashBefore);
+await page.locator("#train").click();assert.match(await page.locator("#teaminfo").innerText(),/1\/5/);
+await page.locator("#campaign").click();await page.locator("#energy").click();assert.match(await page.locator("#salesinfo").innerText(),/1\/5/);
+await page.locator("#navfactory").click();await page.locator("[data-accept]").first().click();const clock=await page.locator("#simclock").innerText();const before=await page.locator("#queue .meter i").first().getAttribute("style");
+await page.locator("#speed5").click();await page.waitForFunction(old=>document.querySelector("#simclock").textContent!==old,clock,{timeout:10000});await page.locator("#speed0").click();assert.notEqual(await page.locator("#queue .meter i").first().getAttribute("style"),before);
+const paused=await page.locator("#simclock").innerText();await page.waitForTimeout(2200);assert.equal(await page.locator("#simclock").innerText(),paused);
+await page.locator("#navsaves").click();assert.equal(await page.locator("#speed5").isDisabled(),true);await layout("paused saves");assert.deepEqual(errors,[]);
+console.log("PASS "+name+": hourly clock, pause, production, bank, training, marketing, energy, company layout");
 await ctx.close();
 }finally{await browser.close()}}}finally{if(server)server.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});
