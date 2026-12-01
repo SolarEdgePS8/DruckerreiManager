@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'game/**'
+      - 'scripts/**'
       - 'tests/**'
       - 'qa/responsive.cjs'
       - '.github/workflows/publish-game.yml'
@@ -39,6 +40,12 @@ jobs:
           node --version
           "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --version
           "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --help > /dev/null
+
+      - name: Configure cloud service if enabled
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
+        run: node scripts/configure-cloud.mjs game/index.html
 
       - name: Encrypt single HTML bundle
         working-directory: game
