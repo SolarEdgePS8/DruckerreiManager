@@ -34,3 +34,6 @@ If a player loses their recovery code, do not reset based solely on a claimed us
 ## Release / acceptance
 
 The four-device invite-live suite must pass against the actual Supabase project before release. It uses short-lived synthetic invitations and random test credentials. Remove its exact test accounts and invitations after completion. The existing encrypted release gate and live smoke tests remain mandatory. SMTP-based public registration remains disabled.
+
+## Cloud authorization (0.6)
+Cloud reads and writes require an authenticated non-anonymous account with server-issued `app_metadata.account_type` set to `game_invite` (automatically set by the Edge Function) or `game_admin` (manually approved legacy email account). User-editable metadata cannot grant access. Disable public Auth signups in the Supabase Dashboard separately; database authorization does not stop someone from attempting Auth signup. The leaked-password protection advisory remains subject to plan availability; no paid upgrade is allowed. Revoke active sessions when removing an account's authorization; JWT claims can remain valid until expiry.
