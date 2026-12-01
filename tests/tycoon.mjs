@@ -5,7 +5,7 @@ const nodes={};let stored=null;const document={getElementById(id){return nodes[i
 const localStorage={getItem(){return stored},setItem(k,v){stored=v}};
 const checks=`
 let result=[];function check(n,v){if(!v)throw Error(n);result.push(n)}
-check("content counts",clients.length+extraClients.length===24&&skillDefs.length===15&&trophyDefs.length===16);
+check("content counts",clients.length+extraClients.length===24&&skillDefs.length===21&&trophyDefs.length===24);
 const offer=s.offers[0];accept(offer.id);let remaining=s.jobs[0].left;tick();check("hourly output",s.hour===1&&s.day===1&&s.jobs[0].left<remaining);
 const mid=JSON.parse(JSON.stringify(s));check("mid-day save",normalize(mid).hour===1&&normalize(mid).jobs[0].left===s.jobs[0].left);
 advance();check("day transition",s.day===2&&s.hour===0&&s.history.length===1);
