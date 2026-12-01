@@ -2,6 +2,16 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
+## Alpha 0.7.0 — CEO & Industrial Management
+
+- Three new-game difficulty settings: Normal (45k start), Manager (36k, higher costs and lower capacity), Hardcore (28k, stricter audits and CEO reviews, dismissal after three missed reviews or board confidence ≤10 at review). Difficulty changes require confirmed new career and disconnect automatic cloud sync.
+- Staff morale, council trust, fatigue, wage policy, overtime, recovery days, layoffs with severance, negotiations and strikes; production and overhead respond to these decisions.
+- Rotating quality, occupational safety and environment audits; readiness investment, certification and penalties; audit thresholds and cycles vary by difficulty.
+- 14-day board reviews based on deliveries and profit. Equity funding in three rounds of €35k for 15% each, dividends on positive results, buybacks, reporting and board confidence.
+- Six crisis types with deadlines, remediation or costly consequences. Deterministic game-time events; no real-world legal/compliance advice, no independent AI agents.
+- 21 skills, 24 trophies, management journal; migration of existing local/cloud saves remains backward compatible with prior state version. No paid services.
+- Test commands: node tests/smoke.mjs, node tests/tycoon.mjs, node tests/ceo.mjs, node tests/cloud-client.mjs; encrypted browser QA on four profiles.
+
 ## Alpha 0.6.0 — time-based printing tycoon
 
 - 24 customers/product types, 15 skills, 16 trophies and eight weekly market events; existing save schema version 1 remains compatible.
