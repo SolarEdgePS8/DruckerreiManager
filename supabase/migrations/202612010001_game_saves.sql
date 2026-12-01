@@ -34,7 +34,7 @@ grant execute on function game_private.game_save_write(jsonb,bigint) to authenti
 create or replace function public.game_save_write(p_state jsonb, p_expected_revision bigint)
 returns table(revision bigint, updated_at timestamptz)
 language sql security invoker set search_path = ''
-as $ select * from game_private.game_save_write(p_state,p_expected_revision) $;
+as $$ select * from game_private.game_save_write(p_state,p_expected_revision) $$;
 revoke all on function public.game_save_write(jsonb,bigint) from public, anon, authenticated;
 grant execute on function public.game_save_write(jsonb,bigint) to authenticated;
 commit;
