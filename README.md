@@ -2,6 +2,12 @@
 
 Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
+## Alpha 0.3.0
+
+- Separate lokale Benutzerprofile (2–24 Zeichen, maximal 50, keine doppelten Namen unabhängig von Groß-/Kleinschreibung); bisherige Spielstände bleiben im Gastprofil. Profilwechsel speichert den aktuellen Stand. Keine echte Anmeldung oder Cloud-Synchronisierung.
+- Animierte isometrische Produktionshalle, drei Zoomstufen, anklickbare Bereiche, Schichtmodelle mit Kapazitäts-/Kosten-/Verschleißeffekten, Auftragspriorisierung und Storno, Ablehnung von Angeboten.
+- Automatisierte Browserprüfungen umfassen Profilanlage, Isolation, Wiederanmeldung, Zoom, Schichten, Bereiche und Auftragspriorisierung.
+
 ## Alpha 0.2.0
 
 - Desktop-, Tablet- und Smartphone-Oberfläche, Touch-Ziele mindestens 44 CSS-Pixel.
