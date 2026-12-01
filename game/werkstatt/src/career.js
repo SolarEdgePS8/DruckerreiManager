@@ -349,7 +349,7 @@ $('zip-load').onclick=()=>{
  ensureShop(slot.game);validateWorkshop(slot.game);manualSave();stopCloudAuto();
  s=initial();s.workshop=slot.game;s.lang=lang;restore();$('accounts').close();start(slot.game);
 };
-$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';cloudUI();renderProfiles();save();if(typeof render==='function')render(true);if(globalThis.GameI18n)globalThis.GameI18n.set(lang)};
+$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';document.documentElement.lang=lang;if(globalThis.GameI18n)globalThis.GameI18n.set(lang);cloudUI();renderProfiles();save();if(typeof render==='function')render(true);if(globalThis.GameI18n)globalThis.GameI18n.set(lang)};
 $('new-career').onclick=()=>{
  if(!confirm(tr('Aktuelle Firma in diesem Profil ersetzen?','Replace the current company in this profile?')))return;
  manualSave();stopCloudAuto();s=initial();s.lang=lang;restore();$('accounts').close();

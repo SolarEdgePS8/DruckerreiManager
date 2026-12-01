@@ -22,6 +22,7 @@
       <div class="speed" role="group" aria-label="Spieltempo"><button data-act="speed" data-key="0" aria-label="Pause">Ⅱ</button><button data-act="speed" data-key="1">1×</button><button data-act="speed" data-key="3">3×</button><button data-act="speed" data-key="6">6×</button></div>
       <div class="dispatch-mode" role="group" aria-label="Produktionssteuerung"><button type="button" data-act="dispatch-mode" data-key="manual" title="Figuren auswählen und Arbeitsschritte selbst zuteilen">Manuell</button><button type="button" data-act="dispatch-mode" data-key="auto" title="Das Personal koordiniert und übernimmt die Arbeit">Automatik</button></div>
       <button type="button" class="subtle save-top" data-act="save">Speichern</button>
+      <button type="button" class="subtle profile-top" data-act="save" id="profile-context">Profil: Gast</button>
     </div>
     <button id="navsaves" type="button">Profil</button><button type="button" class="subtle theme" id="theme" data-act="theme" aria-pressed="true">Dunkelmodus</button>
   </header>
@@ -94,6 +95,7 @@
 <dialog id="dialog"><div id="dialog-content"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 <script src="werkstatt/vendor/purify.js"></script>
+<script src="werkstatt/src/i18n.js"></script>
 <script src="werkstatt/src/model.js"></script>
 <script src="werkstatt/src/studio.js"></script>
 <script src="werkstatt/src/orders.js"></script>

@@ -30,6 +30,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.locator('#new-form button').click();await button('rent-first','hafen').click();
     assert.equal(await p.evaluate(()=>g.cash),8750);
     await p.locator('#navsaves').click();
+    assert.equal(await p.evaluate(()=>!!window.GameI18n),true,name+' language layer loaded');
     await p.locator('#account-language').selectOption('en');
     await p.waitForFunction(()=>document.documentElement.lang==='en');
     assert.match(await p.locator('#navsaves').innerText(),/Profile/);
