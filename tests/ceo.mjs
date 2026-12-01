@@ -17,7 +17,7 @@ resetMode("normal");s.rep=20;cash=s.cash;check("equity funding",ceoAction("inves
 resetMode("normal");s.mgmt.crisis=0;s.mgmt.crisisDue=4;cash=s.cash;check("resolve crisis",ceoAction("resolvecrisis")&&s.mgmt.resolved===1&&s.mgmt.crisis===-1&&s.cash===cash-2200);
 s.mgmt.crisis=1;s.mgmt.crisisDue=2;s.day=2;cash=s.cash;managementDay(false);check("crisis deadline",s.mgmt.ignored===1&&s.mgmt.crisis===-1&&s.cash===cash-3900);
 resetMode("hardcore");s.cash=1e7;s.day=14;s.mgmt.misses=2;s.mgmt.board=20;managementDay(false);check("CEO dismissal",s.mgmt.fired);let day=s.day;advance();check("dismissed cannot advance",s.day===day&&!businessAction("loan")&&!ceoAction("report"));
-resetMode("normal");s.mgmt.equity=15;s.mgmt.rounds=1;s.day=14;s.done=5;s.revenue=20000;s.costs=5000;cash=s.cash;managementDay(false);check("dividend",s.cash===cash-2250&&s.mgmt.misses===0);
+resetMode("normal");s.mgmt.equity=15;s.mgmt.rounds=1;s.mgmt.quality=80;s.day=14;s.done=5;s.revenue=20000;s.costs=5000;cash=s.cash;managementDay(false);check("dividend",s.cash===cash-2250&&s.mgmt.misses===0);
 let raw=JSON.parse(JSON.stringify(s));check("CEO save",normalize(raw).mgmt.equity===15);delete raw.mgmt;check("legacy save",normalize(raw).mgmt.mode==="normal"&&normalize(raw).mgmt.baseDone===raw.done);let bad={...s,mgmt:{...s.mgmt,equity:99}};let rejected=false;try{normalize(bad)}catch{rejected=true}check("invalid CEO save rejected",rejected);
 resetMode("normal");s.cash=1e7;for(let i=0;i<365;i++){if(s.jobs.length<3&&s.offers.length)accept(s.offers[0].id);advance();normalize(s)}check("365-day CEO stress",s.day===366&&s.mgmt.auditPass+s.mgmt.auditFail>10&&s.mgmt.ignored>0);
 return result;
