@@ -32,6 +32,9 @@ jobs:
       - name: Run 16 game smoke checks
         run: node tests/smoke.mjs
 
+      - name: Tycoon simulation regression
+        run: node tests/tycoon.mjs
+
       - name: Cloud client unit checks
         run: node tests/cloud-client.mjs
 
