@@ -7,13 +7,11 @@ create table if not exists public.game_saves (
 );
 alter table public.game_saves enable row level security;
 revoke all on public.game_saves from public, anon, authenticated;
-grant select, insert, update on public.game_saves to authenticated;
+grant select on public.game_saves to authenticated;
 create policy "own save read" on public.game_saves for select to authenticated using ((select auth.uid()) = user_id);
-create policy "own save insert" on public.game_saves for insert to authenticated with check ((select auth.uid()) = user_id);
-create policy "own save update" on public.game_saves for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id);
 create or replace function public.game_save_write(p_state jsonb, p_expected_revision bigint)
 returns table(revision bigint, updated_at timestamptz)
-language plpgsql security invoker set search_path = ''
+language plpgsql security definer set search_path = ''
 as $$
 declare uid uuid := auth.uid();
 begin
