@@ -240,22 +240,29 @@ function totals(w){
  return v;
 }
 function migrateOrders(w){
- if(!s.jobs.length||!w.sites.length)return;
+ const legacy=w.legacyState;
+ if(!legacy?.jobs?.length||!w.sites.length)return;
  const site=w.sites[0];ensureShop(w);
- for(const old of s.jobs){
-  const base=BY_ORDER[old.machine===1?'cafe':'label'];
+ for(const old of legacy.jobs){
+  const base=BY_ORDER[old.machine===2?'label':'cafe'];
   const id='career-'+old.id;
-  const job=newOrder(w,site,id,90,{...base,id,title:old.name,client:old.client,copies:Math.max(1,old.left),file:null});
+  const job=newOrder(w,site,id,90,{...base,id,title:old.name,client:old.client,copies:Math.max(1,old.qty),file:null});
   if(!job)throw Error('Auftragsübernahme fehlgeschlagen');
   job.price=old.value;job.due=w.t+(old.due-s.day)*24*HOUR;
-  if(!old.left){job.phase='dispatch';job.quality={pass:true};}
+  if(old.left<old.qty){
+   job.phase='plan';job.printed=0;job.remaining=old.left;job.target=old.left;
+   job.archive.push({t:w.t,text:'Altauftrag übernommen · '+old.qty+' Gesamtmenge, '+old.left+' offen.'});
+   job.press=site.presses.find(p=>p.model===(old.machine===0?'flexo':'toner'))?.id??null;
+   job.quality={pass:true};
+  }
   job.archive.push({t:w.t,text:'Übernommen · '+old.qty+' bestellt, '+old.left+' Stück offen.'});
  }
- s.jobs=[];
+ delete w.legacyState;
 }
 function bind(w){
  if(!s.unified){
-  w.legacyEquipment=s.machines.map(m=>({...m}));w.legacyStaff=s.staff;
+  w.legacyEquipment=s.machines.map(m=>({...m}));
+  w.legacyStaff=s.staff;w.legacyState=JSON.parse(JSON.stringify(s));
   if(w.founding)w.openingCapital=s.cash;
   else book(w,'equity',s.cash);
   w.debt+=s.debt;s.unified=true;
@@ -310,7 +317,10 @@ function restore(){
 }
 function resume(){
  if(s.workshop){start(s.workshop);return true;}
- if(!s.unified){start(newFounding(profileName(),makeWorldSeed()));return true;}
+ if(!s.unified){
+  const company=newFounding(profileName(),makeWorldSeed());company.openingCapital=s.cash;
+  start(company);rentFirstSite(g,'hafen');ensureShop(g);checkpoint();return true;
+ }
  return false;
 }
 function decide(group,key){
