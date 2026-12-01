@@ -22,8 +22,8 @@ await page.locator("#shifttwo").click();assert.equal(await page.locator("#shiftt
 await page.locator("#zoneoffice").click();await page.locator("#viewskills").waitFor({state:"visible"});await page.locator("#navfactory").click();assert.equal(await page.locator("[data-zone]").count(),3);
 await page.locator("[data-select-machine='1']").click();assert.match(await page.locator("#selection").innerText(),/Digitaldruck/);
 await page.locator("[data-accept]").first().click();await page.locator("[data-priority]").first().click();for(let i=0;i<5;i++)await page.locator("#next").click();assert.match(await page.locator("#day").innerText(),/Tag 6/);
-await page.locator("#navskills").click();await layout("skills");assert.equal(await page.locator("[data-skill]").count(),15);await page.locator("[data-skill=lean]").click();assert.match(await page.locator("[data-skill=lean]").innerText(),/Freigeschaltet/);
-await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),16);assert.ok(await page.locator(".trophy.earned").count()>=1);
+await page.locator("#navskills").click();await layout("skills");assert.equal(await page.locator("[data-skill]").count(),21);await page.locator("[data-skill=lean]").click();assert.match(await page.locator("[data-skill=lean]").innerText(),/Freigeschaltet/);
+await page.locator("#navtrophies").click();await layout("trophies");assert.equal(await page.locator(".trophy").count(),24);assert.ok(await page.locator(".trophy.earned").count()>=1);
 await page.locator("#language").selectOption("en");assert.match(await page.locator("#navskills").innerText(),/Skill manager/);assert.match(await page.locator("#day").innerText(),/Day 6/);await layout("english trophies");
 await page.locator("#navsaves").click();await layout("saves");await page.locator("#manualsave").click();assert.match(await page.locator("#savestatus").innerText(),/Manual save created/);
 const downloadPromise=page.waitForEvent("download");await page.locator("#exportsave").click();const download=await downloadPromise;const path=await download.path();const save=JSON.parse(fs.readFileSync(path,"utf8"));assert.equal(save.day,6);assert.ok(save.skills.includes("lean"));assert.equal(save.lang,"en");
@@ -43,6 +43,17 @@ await page.locator("#speed5").click();await page.waitForFunction(old=>document.q
 const paused=await page.locator("#simclock").innerText();await page.waitForTimeout(2200);assert.equal(await page.locator("#simclock").innerText(),paused);
 await page.locator("#navsaves").click();assert.equal(await page.locator("#speed5").isDisabled(),true);await layout("paused saves");assert.deepEqual(errors,[]);
 console.log("PASS "+name+": hourly clock, pause, production, bank, training, marketing, energy, company layout");
+await page.locator("#navceo").click();await layout("CEO");
+assert.match(await page.locator("#modedesc").innerText(),/Normal/);
+const trust=await page.locator("#councilinfo").innerText();await page.locator("#negotiate").click();assert.notEqual(await page.locator("#councilinfo").innerText(),trust);assert.equal(await page.locator("#negotiate").isDisabled(),true);
+await page.locator("#qualitywork").click();assert.match(await page.locator("#auditinfo").innerText(),/80 \/ 100/);
+await page.locator("#wageup").click();assert.equal(await page.locator("#wagedown").isDisabled(),true);
+await page.locator("#overtime").click();assert.match(await page.locator("#overtime").innerText(),/End overtime/);
+await page.locator("#language").selectOption("de");await layout("CEO German");assert.match(await page.locator("#counciltitle").innerText(),/Betriebsrat/);await page.locator("#language").selectOption("en");
+page.once("dialog",d=>d.dismiss());await page.locator("#modehardcore").click();assert.match(await page.locator("#modedesc").innerText(),/Normal/);
+page.once("dialog",d=>d.accept());await page.locator("#modehardcore").click();assert.match(await page.locator("#modedesc").innerText(),/Hardcore/);assert.match(await page.locator("#cash").innerText(),/28,000/);
+await page.locator("#navfactory").click();await page.locator("#next").click();await page.locator("#navceo").click();assert.match(await page.locator("#modedesc").innerText(),/Hardcore/);await layout("Hardcore CEO");assert.deepEqual(errors,[]);
+console.log("PASS "+name+": CEO layout, labour negotiation, wages, overtime, audits, bilingual controls, confirmed hardcore campaign");
 await ctx.close();
 }finally{await browser.close()}}}finally{if(server)server.close()}
 })().catch(e=>{console.error(e.message);process.exitCode=1});
