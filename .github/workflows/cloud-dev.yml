@@ -2,9 +2,19 @@ name: Cloud account development checks
 on:
   push:
     branches: ['feature/cloud-accounts']
+    paths:
+      - 'game/**'
+      - 'qa/**'
+      - 'tests/**'
+      - 'supabase/**'
+      - 'scripts/**'
+      - '.github/workflows/cloud-dev.yml'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: cloud-development-checks
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-24.04
