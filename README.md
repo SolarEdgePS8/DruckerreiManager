@@ -1,6 +1,6 @@
 # Druckerei Simulator
 
-Der Einstieg ist das Spiel aus der ZIP. Gründung, Werkhalle, Aufträge, Lager, Personal, Zeitsteuerung und Buchhaltung laufen im selben Dokument. Die Betriebsleitung bucht ihre Entscheidungen direkt auf das Firmenkonto. Der Menüpunkt Profil öffnet Sicherungen, Import, Export und die bestehende Cloud-Anmeldung.
+Der Einstieg ist das Spiel aus der ZIP. Gründung, Werkhalle, Aufträge, Lager, Personal, Zeitsteuerung und Buchhaltung laufen im selben Dokument. Die Betriebsleitung bucht ihre Entscheidungen direkt auf das Firmenkonto. Das aktive Spielerprofil bleibt in der Spielkopfzeile sichtbar und hält Firma, Sprache und Sicherungen getrennt. Profilwechsel sichert zuerst die laufende ZIP-Schicht. Der Sprachwechsel aktualisiert Hauptmenü, Spielbereiche, Betriebsleitung und Profilverwaltung direkt in der laufenden Ansicht.
 
 Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsrat, Audits, Investoren, Karriere und Profile. Die Betriebsleitung erhält Umsatz, Lieferungen, Personaldaten und Zeit aus der Werkstattsimulation. Der Build bündelt HTML, CSS, Originalbilder und die Module vor der Verschlüsselung in einer statischen Datei.
 
@@ -56,7 +56,7 @@ See [cloud setup and acceptance criteria](docs/cloud-setup.md).
 
 ## Alpha 0.3.0
 
-- Separate lokale Benutzerprofile (2–24 Zeichen, maximal 50, keine doppelten Namen unabhängig von Groß-/Kleinschreibung); bisherige Spielstände bleiben im Gastprofil. Profilwechsel speichert den aktuellen Stand. Keine echte Anmeldung oder Cloud-Synchronisierung.
+- Separate lokale Benutzerprofile (2–24 Zeichen, maximal 50, keine doppelten Namen unabhängig von Groß-/Kleinschreibung); bisherige Spielstände bleiben im Gastprofil. Profilwechsel sichert den laufenden ZIP-Spielstand vor dem Wechsel. Keine echte Anmeldung oder Cloud-Synchronisierung.
 - Animierte isometrische Produktionshalle, drei Zoomstufen, anklickbare Bereiche, Schichtmodelle mit Kapazitäts-/Kosten-/Verschleißeffekten, Auftragspriorisierung und Storno, Ablehnung von Angeboten.
 - Automatisierte Browserprüfungen umfassen Profilanlage, Isolation, Wiederanmeldung, Zoom, Schichten, Bereiche und Auftragspriorisierung.
 

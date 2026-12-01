@@ -56,6 +56,7 @@ a { color:inherit; }
 .speed button[aria-pressed="true"],.dispatch-mode button[aria-pressed="true"] { background:var(--accent); color:var(--accent-ink); }
 @media(max-width:720px) { .game-head { flex-wrap:wrap; } }
 .save-top,.theme { font-size:13px; white-space:nowrap; }
+.profile-top { max-width:120px; overflow:hidden; text-overflow:ellipsis; font-size:12px; white-space:nowrap; }
 
 .title-view { display:grid; grid-template-columns: minmax(280px,1fr) minmax(300px,1.08fr); align-items:center; min-height:calc(100vh - 64px); max-width:1190px; margin:auto; padding:44px clamp(18px,5vw,64px); gap:7%; }
 .title-content { grid-column:1; grid-row:1; }
@@ -462,5 +463,4 @@ html:not([data-career]) .career-only{display:none}
 #accounts button,#accounts select,#accounts input:not([type=checkbox]) {min-height:44px}
 #accounts .statusmsg {color:var(--muted)}
 .mast button {min-height:44px}
-
 @media(max-width:1100px){.mast{flex-wrap:wrap;padding:8px 12px;gap:6px}.game-head{order:3;flex:1 1 100%;justify-content:space-between;gap:5px}}

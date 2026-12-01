@@ -150,9 +150,9 @@ profiles=readProfiles();
 try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);const raw=JSON.parse(localStorage.getItem(KEY));if(raw)s=normalize(raw)}catch(e){if(localStorage.getItem(KEY))localStorage.setItem(KEY+"-recovery",localStorage.getItem(KEY));}
 function profileName(){return profile==="guest"?tr("Gast","Guest"):(profiles.find(p=>p.id===profile)?.name||profile)}
 function profileMessage(de,en){$("profilestatus").textContent=tr(de,en)}
-function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;let next;try{const raw=localStorage.getItem(profileKey(id));next=raw?normalize(JSON.parse(raw)):initial();if(!raw)next.lang=lang;save();if(!storageOk)throw Error("save failed");localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profil konnte nicht geladen werden.","Profile could not be loaded.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
+function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;let next;try{if(g)checkpoint();const raw=localStorage.getItem(profileKey(id));next=raw?normalize(JSON.parse(raw)):initial();if(!raw)next.lang=lang;save();if(!storageOk)throw Error("save failed");localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profil konnte nicht geladen werden.","Profile could not be loaded.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
 function createProfile(name){name=String(name).trim().normalize("NFC");if(!validName(name)){profileMessage("2–24 Zeichen: Buchstaben, Zahlen, Leerzeichen, . _ -","2–24 characters: letters, numbers, spaces, . _ -");return false}const id=name.toLocaleLowerCase("en-US");if(profiles.some(p=>p.id===id)||profiles.length>=50){profileMessage("Name bereits vorhanden oder Profillimit erreicht.","Name already exists or profile limit reached.");return false}const next=[...profiles,{id,name}];try{localStorage.setItem(PROFILES_KEY,JSON.stringify(next));profiles=next}catch(e){profileMessage("Profil konnte nicht gespeichert werden.","Profile could not be saved.");return false}return selectProfile(id)}
-function renderProfiles(){const el=$("profileselect");const options=[{id:"guest",name:tr("Gast","Guest")},...profiles].map(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;return o});el.replaceChildren(...options);el.value=profile;$("activeprofile").textContent=tr("Aktives Profil: ","Active profile: ")+profileName()}
+function renderProfiles(){const el=$("profileselect");const options=[{id:"guest",name:tr("Gast","Guest")},...profiles].map(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;return o});el.replaceChildren(...options);el.value=profile;$("activeprofile").textContent=tr("Aktives Profil: ","Active profile: ")+profileName();$("navsaves").textContent=tr("Profil: ","Profile: ")+profileName();const chip=$("profile-context");if(chip){chip.textContent=profileName();chip.setAttribute?.("aria-label",tr("Spielerprofil wechseln","Switch player profile"))}}
 
 lang=s.lang;
 let storageOk=true;
@@ -226,7 +226,7 @@ function operationsBrief(){
  const actions=[["wageup","Löhne erhöhen"],["wagedown","Löhne senken"],["layoff","Entlassung"],["safetywork","Arbeitsschutz"],["environmentwork","Umweltprojekt"],["report","Strategiebericht"],["buyback","Anteile zurückkaufen"],["acceptcrisis","Krisenfolgen akzeptieren"],["negotiate","Betriebsvereinbarung"],["overtime",s.mgmt.overtime?"Überstunden beenden":"Überstunden anordnen"],["restday","Erholungstag"],["qualitywork","Qualitätsprogramm"],["auditnow","Sonderaudit"],["investor","Beteiligung anbieten"],["resolvecrisis","Krise bearbeiten"]];
  const m=s.mgmt;
  return {metrics:[['Modus',({normal:'Normal',hard:'Manager',hardcore:'Hardcore'})[m.mode]],['Zufriedenheit',m.morale+'/100'],['Ermüdung',m.fatigue+'/100'],['Lohnstufe',m.wage+'/3'],['Streik',m.strike+' Tage'],['Nächstes Audit',auditLabel(m.auditType)[0]+' · Tag '+m.auditNext],['Bereitschaft',auditScore(m.auditType)+' / '+difficulty().audit],['Auditbilanz',m.auditPass+' bestanden · '+m.auditFail+' verfehlt'],['Eigene Anteile',(100-m.equity)+' %'],['Nächste Bewertung','Tag '+m.boardNext],['Lieferziel',(s.done-m.baseDone)+' / '+difficulty().target],['Gewinnziel',money(s.revenue-m.baseRevenue-s.costs+m.baseCosts)+' / '+money(difficulty().profit)]],
- events:m.events,qualityFactor:inspectionFactor(),brandFactor:brandFactor(),crisis:m.fired?'Geschäftsführung abberufen.':m.crisis<0?'Keine aktive Krise.':crisisCatalog()[m.crisis][0]+' · Frist Tag '+m.crisisDue,
+ events:m.events.map(e=>({day:e.day,text:lang==='en'?e.en:e.de})),qualityFactor:inspectionFactor(),brandFactor:brandFactor(),crisis:m.fired?tr('Geschäftsführung abberufen.','CEO dismissed.'):m.crisis<0?tr('Keine aktive Krise.','No active crisis.'):tr('Krise: ','Crisis: ')+crisisCatalog()[m.crisis][lang==='en'?1:0]+' · '+tr('Frist Tag ','Deadline day ')+m.crisisDue,
  business:[['loan','Kredit +10.000 €',s.debt<=40000],['repay','Kredit tilgen',s.debt>0&&s.cash>=Math.min(10000,s.debt)],['train','Teamschulung · '+money(trainingCost()),s.training<5&&s.cash>=trainingCost()],['campaign','Vertrieb · '+money(2000*(s.marketing+1)),s.marketing<5&&s.cash>=2000*(s.marketing+1)],['energy','Energieeffizienz · '+money(2500*(s.efficiency+1)),s.efficiency<5&&s.cash>=2500*(s.efficiency+1)]].map(([key,label,enabled])=>({key,label,enabled})),
  cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:rate(),
  actions:actions.map(([key,label])=>({key,label,cost:ceoPrice(key),enabled:ceoAllowed(key)})),
@@ -321,7 +321,7 @@ function checkpoint(){collect();save();return storageOk;}
 function restore(){
  speed=0;g=null;previous=null;autoSlot=null;showScreen('menu');
  document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
- renderProfiles();cloudUI();slotInfo();save();
+ renderProfiles();cloudUI();slotInfo();save();if(globalThis.GameI18n)globalThis.GameI18n.set(lang);
 }
 function resume(){
  if(s.workshop){start(s.workshop);return true;}
@@ -349,7 +349,7 @@ $('zip-load').onclick=()=>{
  ensureShop(slot.game);validateWorkshop(slot.game);manualSave();stopCloudAuto();
  s=initial();s.workshop=slot.game;s.lang=lang;restore();$('accounts').close();start(slot.game);
 };
-$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';cloudUI();renderProfiles();save()};
+$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';cloudUI();renderProfiles();save();if(typeof render==='function')render(true);if(globalThis.GameI18n)globalThis.GameI18n.set(lang)};
 $('new-career').onclick=()=>{
  if(!confirm(tr('Aktuelle Firma in diesem Profil ersetzen?','Replace the current company in this profile?')))return;
  manualSave();stopCloudAuto();s=initial();s.lang=lang;restore();$('accounts').close();
@@ -358,6 +358,7 @@ $('navsaves').onclick=accounts;$('account-close').onclick=()=>$('accounts').clos
 $('logout').onclick=()=>{checkpoint();location.replace(location.pathname+'?logout='+Date.now()+'#staticrypt_logout')};
 for(const [id,label] of Object.entries({savetitle:'',profiletitle:'Spielerprofile',profileintro:'Jedes Profil führt seine eigene Firma.',usernamelabel:'Profilname',existinglabel:'Vorhandenes Profil',switchprofile:'Wechseln',createprofile:'Profil anlegen',saveintro:'Lokaler Sicherungsstand',manualsave:'Sicherung anlegen',loadslot:'Sicherung laden',exportsave:'Datei exportieren',importsave:'Datei importieren'}))$(id).textContent=label;
 document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
+ renderProfiles();if(globalThis.GameI18n)globalThis.GameI18n.set(lang);
 return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
  brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},

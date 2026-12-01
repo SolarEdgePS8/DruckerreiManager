@@ -93,6 +93,6 @@ function renderDirector(){
  const trophies=d.trophies.map(a=>'<p><strong>'+(a.earned?'✓ ':'')+safe(a.label)+'</strong> · '+safe(a.goal)+'</p>').join('');
  const metrics=card('Betriebsrat und Beirat','<div class="stats">'+d.metrics.map(([label,value])=>stat(label,value)).join('')+'</div><p>'+safe(d.crisis)+'</p>');
  const investments=card('Unternehmen','<div class="inline">'+d.business.map(a=>button('director-biz',a.key,a.label,{disabled:!a.enabled})).join('')+'</div>');
- const journal=card('Chronik',d.events.map(e=>'<p>Tag '+e.day+' · '+safe(e.de)+'</p>').join('')||'<p>Noch keine Entscheidungen.</p>');
+ const journal=card('Chronik',d.events.map(e=>'<p>Tag '+e.day+' · '+safe(e.text)+'</p>').join('')||'<p>Noch keine Entscheidungen.</p>');
  return '<div class="stack">'+metrics+investments+journal+card('Geschäftsführung','<div class="stats">'+stat('Firmenkasse',money(d.cash))+stat('Vertrauen Betriebsrat',d.trust+'/100')+stat('Vertrauen Beirat',d.board+'/100')+stat('Betriebskapazität',Math.round(d.rate*100)+' %')+stat('Qualitätslage',Math.round(d.qualityFactor*100)+' %')+stat('Ruf- und Zertifikatsbonus',Math.round(d.brandFactor*100)+' %')+'</div><p class="muted">Die Betriebsleistung beeinflusst Materialeinkauf, Druck, Verarbeitung, Versand und Vorstufenzeit. Prüfqualität und Ruf wirken auf Ausschuss, Auftragswert und Marktverkauf.</p><div class="inline">'+choices+'</div>')+card('Fähigkeiten · '+d.points+' freie Punkte','<div class="cards">'+skills+'</div>')+card('Trophäen',trophies)+'</div>';
 }
