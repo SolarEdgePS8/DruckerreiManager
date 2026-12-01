@@ -31,7 +31,13 @@ jobs:
         run: node tests/smoke.mjs
 
       - name: Install pinned encryption tool
-        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.0
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.4 yargs@17.7.2
+
+      - name: Check encryption CLI compatibility
+        run: |
+          node --version
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --version
+          "$RUNNER_TEMP/encrypt-tool/node_modules/.bin/staticrypt" --help > /dev/null
 
       - name: Encrypt single HTML bundle
         working-directory: game
