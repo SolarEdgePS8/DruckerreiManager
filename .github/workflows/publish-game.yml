@@ -51,7 +51,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
-        run: node scripts/configure-cloud.mjs game/index.html
+        run: |
+          cp game/index.html "$RUNNER_TEMP/cloud-source.html"
+          node scripts/configure-cloud.mjs game/index.html
 
       - name: Encrypt single HTML bundle
         working-directory: game
@@ -105,7 +107,6 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: |
-          git show HEAD:game/index.html > "$RUNNER_TEMP/cloud-source.html"
           cp game/index.html "$RUNNER_TEMP/configured-game.html"
           cp "$RUNNER_TEMP/cloud-source.html" game/index.html
           node qa/cloud-browser.cjs
