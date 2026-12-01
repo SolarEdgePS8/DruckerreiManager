@@ -2,7 +2,7 @@ name: Invite account live acceptance
 on:
   push:
     branches: ['feature/invite-accounts']
-    paths: ['.github/workflows/invite-live.yml']
+    paths: ['.github/workflows/invite-live.yml', 'qa/invite-live.cjs']
   workflow_dispatch:
 permissions:
   contents: write
