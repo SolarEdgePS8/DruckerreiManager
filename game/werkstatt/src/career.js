@@ -1,0 +1,350 @@
+const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT
+const Career=(()=>{
+const VERSION=1, LEGACY_KEY="druckereimanager-alpha-v1", PROFILES_KEY=LEGACY_KEY+"-profiles", ACTIVE_KEY=LEGACY_KEY+"-active";let KEY=LEGACY_KEY,profile="guest",profiles=[],zoom=0;const fmt=n=>Math.round(n).toLocaleString(lang==="de"?"de-DE":"en-GB")+" €", $=id=>document.getElementById(id);
+const machineSpecs=[{name:"Flexodruck",cost:9500,cap:18000,color:"#648e88"},{name:"Digitaldruck",cost:8000,cap:11000,color:"#b78e58"},{name:"Konfektion",cost:6500,cap:24000,color:"#819c60"}];
+const clients=[["Kaffeerösterei Adler","Kaffee-Etiketten",0],["Brauerei Hopfenkrone","Flaschenetiketten",0],["Manufaktur Morgenrot","Kleinauflage",1],["Apotheke am Markt","Pharmaetiketten",1],["Fruchtwerk","Rollenkonfektion",2],["Papierkontor","Schneiden & Wickeln",2]];
+let lang="de";
+const extraClients=[
+["Nordlicht Kosmetik","Kosmetiketiketten",1,"Cosmetics labels"],["Bergtal Molkerei","Molkereietiketten",0,"Dairy labels"],["Terra Bio","Bio-Verpackung",0,"Organic packaging"],["Urban Soda","Getränkeetiketten",0,"Beverage labels"],["Medica Labor","Labor-Etiketten",1,"Lab labels"],["VitaPet","Tierfutteretiketten",0,"Pet food labels"],["Studio 17","Sonderedition",1,"Special edition"],["PrintUnion","Lohnkonfektion",2,"Contract finishing"],["Fjord Seafood","Tiefkühletiketten",0,"Frozen food labels"],["Alba Chemie","Gefahrstoffetiketten",1,"Hazard labels"],["GreenLeaf","Recyclingetiketten",1,"Recycling labels"],["Rollenwerk","Prüfen und Wickeln",2,"Inspection and rewinding"],["Hanse Handel","Aktionsetiketten",1,"Promotional labels"],["Royal Tea","Tee-Etiketten",0,"Tea labels"],["Nova Wine","Weinetiketten",0,"Wine labels"],["Pixel Atelier","Variable Daten",1,"Variable data"],["LogiPack","Versandetiketten",0,"Shipping labels"],["Karton & Co","Bogenkonfektion",2,"Sheet finishing"]];
+const eventDefs=[["Papierpreis steigt","Paper prices rise",125,100],["Energiekrise","Energy crisis",100,145],["Nachfrageboom","Demand boom",100,100],["Lieferantenrabatt","Supplier discount",85,100],["Ruhiger Markt","Quiet market",100,100],["Effizienzbonus","Efficiency bonus",100,85],["Messewoche","Trade fair week",95,100],["Konjunkturdelle","Market slowdown",110,110]];
+const simDefaults=()=>({mgmt:managementDefaults(),hour:0,debt:0,training:0,marketing:0,efficiency:0,event:-1,used:[false,false,false],history:[],dayRevenue:0,dayCosts:0});
+
+const tr=(de,en)=>lang==="en"?en:de, num=n=>n.toLocaleString(lang==="en"?"en-GB":"de-DE");
+const mname=i=>tr(machineSpecs[i].name,["Flexo press","Digital press","Finishing"][i]);
+const jobname=j=>tr(j.name,({"Kaffee-Etiketten":"Coffee labels","Flaschenetiketten":"Bottle labels","Kleinauflage":"Short run","Pharmaetiketten":"Pharma labels","Rollenkonfektion":"Roll finishing","Schneiden & Wickeln":"Slitting & rewinding"})[j.name]||extraClients.find(c=>c[1]===j.name)?.[3]||j.name);
+const jobnameEN=j=>({"Kaffee-Etiketten":"Coffee labels","Flaschenetiketten":"Bottle labels","Kleinauflage":"Short run","Pharmaetiketten":"Pharma labels","Rollenkonfektion":"Roll finishing","Schneiden & Wickeln":"Slitting & rewinding"})[j.name]||extraClients.find(c=>c[1]===j.name)?.[3]||j.name;
+function initial(mode="normal"){return {v:VERSION,unified:true,...simDefaults(),mgmt:managementDefaults(mode),xp:0,skills:[],trophies:[],onTime:0,shift:1,lang:"de",cash:mode==="hardcore"?28000:mode==="hard"?36000:45000,day:1,rep:10,staff:4,done:0,revenue:0,costs:0,serial:0,machines:machineSpecs.map(()=>({level:1,condition:100})),offers:[],jobs:[],log:[{day:1,de:"Werk eröffnet.",en:"Factory opened."}]}}
+let s=initial(), selected=0;
+const skillDefs=[
+["lean","production",1,null,"Lean Production","Lean production","15 % mehr Kapazität","+15% capacity"],
+["maint","production",2,"lean","Predictive Maintenance","Predictive maintenance","Weniger Verschleiß","Reduced wear"],
+["auto","production",3,"maint","Smart Factory","Smart factory","Weitere 25 % Kapazität","+25% additional capacity"],
+["buy","finance",1,null,"Strategischer Einkauf","Strategic sourcing","10 % weniger Materialkosten","10% lower material cost"],
+["cost","finance",2,"buy","Kostenkontrolle","Cost control","15 % weniger Fixkosten","15% lower overhead"],
+["margin","finance",3,"cost","Premium-Margen","Premium margins","10 % mehr Auftragsumsatz","10% higher job revenue"],
+["people","management",1,null,"Teamführung","Team leadership","15 % günstigere Einstellungen","15% cheaper hiring"],
+["quality","management",2,"people","Qualitätsmanagement","Quality management","Zusätzlicher Ruf bei pünktlicher Lieferung","Extra reputation for on-time deliveries"],
+["sales","management",3,"quality","Key Account Manager","Key account manager","15 % mehr Auftragsumsatz","15% higher job revenue"]];
+const trophyDefs=[
+["first","Erster Auftrag","First delivery","Einen Auftrag abschließen","Complete one order",x=>x.done>=1],
+["five","Serienproduktion","Serial production","Fünf Aufträge abschließen","Complete five orders",x=>x.done>=5],
+["ten","Druckmeister","Print master","Zehn Aufträge abschließen","Complete ten orders",x=>x.done>=10],
+["cash","Sechsstelliger Erfolg","Six figures","100.000 € Kapital erreichen","Reach €100,000 capital",x=>x.cash>=100000],
+["team","Starkes Team","Strong team","Mindestens acht Mitarbeiter","At least eight employees",x=>x.staff>=8],
+["machine","Hightech-Pionier","High-tech pioneer","Eine Maschine auf Stufe vier","Upgrade a machine to level four",x=>x.machines.some(m=>m.level>=4)],
+["reputation","Branchenstar","Industry star","Ruf von mindestens 50","Reputation of at least 50",x=>x.rep>=50],
+["expert","Meisterstratege","Master strategist","Alle neun Skills freischalten","Unlock all nine skills",x=>x.skills.length>=9],
+["ontime","Termintreue","On-time champion","Zehn pünktliche Lieferungen","Ten on-time deliveries",x=>x.onTime>=10]];
+skillDefs.push(
+["setup","production",2,"lean","Rüstoptimierung","Setup optimisation","10 % mehr Kapazität","+10% capacity"],
+["flow","production",3,"setup","Materialfluss","Material flow","Weitere 15 % Kapazität","+15% capacity"],
+["energy","finance",2,"cost","Energiemanagement","Energy management","10 % weniger Fixkosten","10% lower overhead"],
+["risk","finance",3,"energy","Finanzstrategie","Financial strategy","Halbierte Kreditzinsen","Half loan interest"],
+["coach","management",2,"people","Ausbildungsbetrieb","Training academy","25 % günstigere Schulungen","25% cheaper training"],
+["market","management",3,"sales","Marktführer","Market leader","10 % mehr Angebotswert","+10% offer value"]);
+trophyDefs.push(
+["hundred","Hundert Aufträge","Hundred orders","100 Aufträge liefern","Deliver 100 orders",x=>x.done>=100],
+["million","Millionär","Millionaire","1 Mio. € Kontostand","Reach €1m cash",x=>x.cash>=1000000],
+["trained","Meisterschule","Master academy","Training auf Stufe 5","Training level 5",x=>x.training>=5],
+["green","Grünes Werk","Green factory","Effizienz auf Stufe 5","Efficiency level 5",x=>x.efficiency>=5],
+["brand","Markenname","Brand name","Marketing auf Stufe 5","Marketing level 5",x=>x.marketing>=5],
+["survivor","Ein Jahr am Markt","One year in business","Tag 365 erreichen","Reach day 365",x=>x.day>=365],
+["empire","Industrie-Champion","Industry champion","Alle 15 Skills freischalten","Unlock all 15 skills",x=>x.skills.length>=15]);
+skillDefs.push(
+["union","management",2,"people","Sozialpartnerschaft","Labour relations","Weniger Belastung und mehr Vertrauen","Less fatigue and more trust"],
+["governance","management",3,"union","Corporate Governance","Corporate governance","Stärkeres Aufsichtsratsvertrauen","Stronger board confidence"],
+["qa","production",2,"maint","Audit Excellence","Audit excellence","+12 Punkte Auditbereitschaft","+12 audit readiness"],
+["safety","production",2,"qa","Zero Harm","Zero harm","Weniger Ermüdung und bessere Sicherheitsaudits","Less fatigue and better safety audits"],
+["capital","finance",3,"risk","Kapitalstrategie","Capital strategy","10 % günstigerer Anteilsrückkauf","10% cheaper buybacks"],
+["crisis","management",3,"governance","Krisenmanagement","Crisis management","25 % günstigere Krisenlösung","25% cheaper crisis resolution"]);
+trophyDefs.push(
+["peace","Sozialpartner","Social partner","Betriebsratvertrauen 90","Council trust 90",x=>x.mgmt.trust>=90],
+["auditmaster","Audit-Meister","Audit master","Drei Audits bestanden","Pass three audits",x=>x.mgmt.auditPass>=3],
+["cleanrun","Compliance-Profi","Compliance pro","Zehn Audits ohne Misserfolg","Ten audits without failure",x=>x.mgmt.auditPass>=10&&x.mgmt.auditFail===0],
+["funding","Kapitalrunde","Funding round","Investor beteiligt","Secure investor funding",x=>x.mgmt.rounds>0],
+["independent","Unabhängig","Independent","Alle Anteile zurückgekauft","Buy back all shares",x=>x.mgmt.rounds>0&&x.mgmt.equity===0],
+["boardstar","Vorstandsstar","Board star","Aufsichtsratsvertrauen 95","Board confidence 95",x=>x.mgmt.board>=95],
+["crisispro","Krisenprofi","Crisis pro","Fünf Krisen aktiv gelöst","Resolve five crises",x=>x.mgmt.resolved>=5],
+["hardcore30","Hardcore-CEO","Hardcore CEO","30 Tage Hardcore ohne Abberufung","30 hardcore days without dismissal",x=>x.mgmt.mode==="hardcore"&&x.day>=31&&!x.mgmt.fired]);
+const studioSites=x=>(x.workshop?.sites||[]).map(site=>site.studio).filter(Boolean);
+trophyDefs.push(
+ ["studio-first","Druckfreigabe","Print approval","Erstes Studioprojekt abschließen","Complete one studio commission",x=>studioSites(x).some(s=>s.completed>=1)],
+ ["studio-nine","Vom Proof zum Archiv","Proof to archive","Alle neun Studioprojekte abschließen","Complete nine studio commissions",x=>studioSites(x).some(s=>s.completed>=9)],
+ ["studio-skills","Workflow-Leitung","Workflow lead","Alle drei Fachgebiete auf Stufe drei ausbauen","Master all three studio disciplines",x=>studioSites(x).some(s=>Object.values(s.skills).filter(n=>n===3).length===3)]);
+const has=id=>s.skills.includes(id), points=()=>Math.floor(s.xp/100)-skillDefs.filter(d=>has(d[0])).reduce((n,d)=>n+d[2],0);
+const validInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+function normalize(raw){
+ if(!raw||raw.v!==VERSION||!(Number.isFinite(raw.cash)&&Math.abs(raw.cash)<=1e12)||!validInt(raw.day,1,1e7)||!validInt(raw.rep,0,100)||!validInt(raw.staff,0,10000)||!["done","revenue","costs","serial"].every(k=>validInt(raw[k],0,1e12))||!Array.isArray(raw.machines)||raw.machines.length!==3||!raw.machines.every(m=>m&&validInt(m.level,1,4)&&validInt(m.condition,15,100))||!Array.isArray(raw.jobs)||raw.jobs.length>8||!Array.isArray(raw.offers)||raw.offers.length>3||!Array.isArray(raw.log))throw Error("Invalid save");
+ validateWorkshop(raw.workshop);
+ const checkJob=(j,active)=>j&&validInt(j.id,1,raw.serial)&&validInt(j.machine,0,2)&&[...clients,...extraClients].some(c=>c[0]===j.client&&c[1]===j.name&&c[2]===j.machine)&&validInt(j.qty,1,1000000)&&validInt(j.value,1,1e9)&&validInt(j.cost,0,1e9)&&validInt(j.due,1,1e8)&&(!active||validInt(j.left,0,j.qty));
+ if(!raw.offers.every(j=>checkJob(j,false))||!raw.jobs.every(j=>checkJob(j,true))||new Set([...raw.offers,...raw.jobs].map(j=>j.id)).size!==raw.offers.length+raw.jobs.length)throw Error("Invalid orders");
+ const skills=Array.isArray(raw.skills)?[...new Set(raw.skills)]:[];
+ const xp=raw.xp===undefined?raw.done*60:raw.xp;
+ if(!validInt(xp,0,1e12)||skills.some(id=>!skillDefs.some(d=>d[0]===id))||skillDefs.some(d=>skills.includes(d[0])&&d[3]&&!skills.includes(d[3]))||skillDefs.filter(d=>skills.includes(d[0])).reduce((n,d)=>n+d[2],0)>Math.floor(xp/100))throw Error("Invalid skills");
+ return {...initial(),...raw,unified:raw.unified===true,...normalizeSim(raw),xp,skills,trophies:Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyDefs.some(d=>d[0]===id)))]:[],onTime:validInt(raw.onTime,0,raw.done)?raw.onTime:0,shift:raw.shift===2?2:1,lang:raw.lang==="en"?"en":"de",log:raw.log.slice(0,45).map(l=>typeof l==="string"?l.slice(0,400):{day:validInt(l?.day,1,1e7)?l.day:raw.day,de:String(l?.de||"").slice(0,400),en:String(l?.en||l?.de||"").slice(0,400)})};
+}
+// CEO simulation uses deterministic game-time events; no external services or paid APIs.
+function managementDefaults(mode="normal",day=1,done=0,revenue=0,costs=0){return {mode,morale:75,trust:75,fatigue:10,wage:1,overtime:false,rest:0,strike:0,quality:65,safety:65,environment:60,auditNext:day+(mode==="normal"?13:6),auditType:0,auditPass:0,auditFail:0,certificate:0,board:75,equity:0,rounds:0,boardNext:day+13,baseDone:done,baseRevenue:revenue,baseCosts:costs,misses:0,fired:false,crisis:-1,crisisDue:0,resolved:0,ignored:0,last:{},events:[]}}
+function normalizeManagement(raw,day,done,revenue,costs){if(raw===undefined)return managementDefaults("normal",day,done,revenue,costs);if(!raw||!["normal","hard","hardcore"].includes(raw.mode))throw Error("Invalid management mode");const d=managementDefaults(raw.mode,day,done,revenue,costs);for(const [k,max] of Object.entries({morale:100,trust:100,fatigue:100,wage:3,rest:1,strike:3,quality:100,safety:100,environment:100,auditNext:1e7,auditType:2,auditPass:1e7,auditFail:1e7,certificate:3,board:100,equity:45,rounds:3,boardNext:1e7,baseDone:done,baseRevenue:revenue,baseCosts:costs,misses:1e7,crisisDue:1e7,resolved:1e7,ignored:1e7})){if(!validInt(raw[k],0,max))throw Error("Invalid management "+k);d[k]=raw[k]}if(!validInt(raw.crisis,-1,5)||!["overtime","fired"].every(k=>typeof raw[k]==="boolean")||raw.equity%15!==0||raw.equity>raw.rounds*15)throw Error("Invalid management state");d.crisis=raw.crisis;d.overtime=raw.overtime;d.fired=raw.fired;if(!raw.last||typeof raw.last!=="object"||Array.isArray(raw.last))throw Error("Invalid cooldown");for(const a of ["negotiate","wageup","wagedown","overtime","restday","layoff","qualitywork","safetywork","environmentwork","auditnow","investor","buyback","report"]){if(raw.last[a]!==undefined){if(!validInt(raw.last[a],1,day))throw Error("Invalid cooldown");d.last[a]=raw.last[a]}}if(!Array.isArray(raw.events)||raw.events.length>16||!raw.events.every(x=>x&&validInt(x.day,1,day)&&typeof x.de==="string"&&typeof x.en==="string"&&x.de.length<=240&&x.en.length<=240))throw Error("Invalid management history");d.events=raw.events.map(x=>({day:x.day,de:x.de,en:x.en}));return d}
+function difficulty(){return s.mgmt.mode==="hardcore"?{cost:1.28,cap:.82,interest:1.8,audit:82,period:7,target:5,profit:6000,pressure:2}:s.mgmt.mode==="hard"?{cost:1.12,cap:.9,interest:1.3,audit:74,period:10,target:4,profit:3000,pressure:1}:{cost:1,cap:1,interest:1,audit:65,period:14,target:3,profit:0,pressure:0}}
+function bound(n){return Math.max(0,Math.min(100,Math.round(n)))}
+function mgNote(de,en){s.mgmt.events.unshift({day:s.day,de,en});s.mgmt.events=s.mgmt.events.slice(0,16);note(de,en)}
+function managementCapacity(){const m=s.mgmt;if(m.fired)return .01;return difficulty().cap*(m.strike?.2:1)*(m.rest?.5:1)*(m.overtime?1.18:1)*(1-Math.max(0,m.fatigue-25)*.004)*(1-Math.max(0,50-m.morale)*.004)*(m.crisis===1?.75:m.crisis===4?.8:1)}
+function managementOverhead(){const m=s.mgmt;return difficulty().cost*(1+(m.wage-1)*.07)*(m.overtime?1.12:1)*(m.crisis===2?1.2:1)}
+function auditScore(type){const m=s.mgmt;return bound([m.quality,m.safety,m.environment][type]+(has("qa")?12:0)+(type===1&&has("safety")?8:0)-Math.floor(m.fatigue/12))}
+function auditLabel(type){return [["Qualitätsaudit","Quality audit"],["Arbeitssicherheitsaudit","Safety audit"],["Umweltaudit","Environmental audit"]][type]}
+function managementCharge(n){s.cash-=n;s.costs+=n;s.dayCosts+=n}
+function runAudit(){const m=s.mgmt,kind=m.auditType,score=auditScore(kind),pass=score>=difficulty().audit;m.auditType=(kind+1)%3;m.auditNext=s.day+difficulty().period;
+ if(pass){m.auditPass++;m.certificate=Math.min(3,m.certificate+1);m.board=bound(m.board+6);s.rep=bound(s.rep+3);s.xp+=50;mgNote(auditLabel(kind)[0]+" bestanden ("+score+")",auditLabel(kind)[1]+" passed ("+score+")")}
+ else{m.auditFail++;m.certificate=Math.max(0,m.certificate-1);m.board=bound(m.board-12);s.rep=bound(s.rep-6);managementCharge(1500*(1+difficulty().pressure));mgNote(auditLabel(kind)[0]+" nicht bestanden ("+score+")",auditLabel(kind)[1]+" failed ("+score+")")}return pass}
+function crisisCatalog(){return [
+["Kundenreklamation","Customer complaint",2200,4500,5],["Maschinenstörung","Machine disruption",1800,3900,3],["Energieversorger erhöht Preise","Energy supplier price increase",1300,3000,2],["Sicherheitsvorfall","Safety incident",2400,5000,6],["Lieferantenengpass","Supplier shortage",1600,3400,4],["Datenschutzvorfall","Data protection incident",2000,4200,5]]}
+function crisisCost(){const m=s.mgmt;return m.crisis<0?0:Math.round(crisisCatalog()[m.crisis][2]*(1+difficulty().pressure*.25)*(has("crisis")?.75:1))}
+function settleCrisis(active){const m=s.mgmt;if(m.crisis<0)return false;const c=crisisCatalog()[m.crisis];if(active){if(!spend(crisisCost()))return false;m.resolved++;m.board=bound(m.board+3);if(m.crisis===3)m.safety=bound(m.safety+8);if(m.crisis===0)m.quality=bound(m.quality+8);mgNote("Krise gelöst: "+c[0],"Crisis resolved: "+c[1])}else{m.ignored++;managementCharge(c[3]*(1+difficulty().pressure));s.rep=bound(s.rep-c[4]);m.board=bound(m.board-8);mgNote("Krisenfolgen: "+c[0],"Crisis consequences: "+c[1])}m.crisis=-1;m.crisisDue=0;return true}
+function managementDay(produced){const m=s.mgmt,d=difficulty(),busy=produced||s.dayRevenue>0||s.jobs.length>0;
+ if(m.rest)m.rest=0;if(m.strike)m.strike--;
+ const load=(busy?(s.shift===2?7:2): -4)+(m.crisis===3?4:0)+(m.overtime?6:0)+d.pressure-(has("union")?2:0)-(has("safety")?2:0);
+ m.fatigue=bound(m.fatigue+load);m.morale=bound(m.morale+(m.wage-1)*2-(m.fatigue>55?3:0)-(m.overtime?2:0)+(busy?0:1));m.trust=bound(m.trust+(m.wage>=2?1:0)-(m.fatigue>65?3:0)-(m.overtime?1:0)+(has("union")?1:0));
+ if(s.day>=7&&m.trust<=25&&m.strike===0){m.strike=2+d.pressure%2;m.trust=bound(m.trust+10);mgNote("Betriebsrat ruft zum Streik auf – Kapazität -80 %.","Council calls a strike – capacity -80%.")}
+ if(s.day>=7&&s.day%7===0){m.quality=bound(m.quality-(m.fatigue>50?4:1));m.safety=bound(m.safety-(m.fatigue>60?5:1));m.environment=bound(m.environment+(s.efficiency>=3?1:-1))}
+ if(s.day>=m.auditNext)runAudit();
+ if(m.crisis>=0&&s.day>=m.crisisDue)settleCrisis(false);
+ if(s.day>=8&&m.crisis<0&&s.day%(d.pressure===2?5:d.pressure===1?7:9)===0){m.crisis=(Math.floor(s.day/(d.pressure===2?5:d.pressure===1?7:9))+d.pressure)%6;m.crisisDue=s.day+(d.pressure===2?2:3);const c=crisisCatalog()[m.crisis];mgNote("Krise: "+c[0],"Crisis: "+c[1]);if(d.pressure===2)speed=0}
+ if(s.day>=m.boardNext){const delivered=s.done-m.baseDone,profit=(s.revenue-m.baseRevenue)-(s.costs-m.baseCosts),ok=delivered>=d.target&&profit>=d.profit&&m.auditFail<=m.auditPass+1;let dividend=0;if(m.equity&&profit>0){dividend=Math.round(profit*m.equity/100);managementCharge(dividend)}
+  m.board=bound(m.board+(ok?12:-15)+(has("governance")?4:0));m.misses=ok?0:m.misses+1;if(ok)s.xp+=100;mgNote("CEO-Bewertung: "+(ok?"Ziel erreicht":"Ziel verfehlt")+" · "+delivered+"/"+d.target+" · Ergebnis "+profit+" € · Dividende "+dividend+" €","CEO review: "+(ok?"target met":"target missed")+" · "+delivered+"/"+d.target+" · profit €"+profit+" · dividend €"+dividend);
+  m.baseDone=s.done;m.baseRevenue=s.revenue;m.baseCosts=s.costs;m.boardNext=s.day+14;
+  if(m.mode==="hardcore"&&(m.misses>=3||m.board<=10)){m.fired=true;speed=0;mgNote("CEO abberufen – Karriere beendet.","CEO dismissed – career ended.")}
+ }
+}
+function ceoPrice(a){const m=s.mgmt;return ({negotiate:600,restday:400,qualitywork:1200,safetywork:1200,environmentwork:1500,auditnow:800,buyback:Math.round(45000*(has("capital")?.9:1)),report:500,layoff:1800,resolvecrisis:crisisCost()})[a]??0}
+function ceoAllowed(a){const m=s.mgmt;if(m.fired)return false;const repeat=["wageup","wagedown","overtime","negotiate","restday","layoff","qualitywork","safetywork","environmentwork","auditnow","investor","buyback","report"];if(repeat.includes(a)&&m.last[a]===s.day)return false;if(ceoPrice(a)>s.cash&&a!=="investor"&&a!=="acceptcrisis")return false;
+ if(a==="wageup")return m.wage<3&&m.last.wagedown!==s.day;if(a==="wagedown")return m.wage>0&&m.last.wageup!==s.day;if(a==="restday")return !m.rest;if(a==="layoff")return s.staff>0;if(a==="qualitywork")return m.quality<100;if(a==="safetywork")return m.safety<100;if(a==="environmentwork")return m.environment<100;if(a==="auditnow")return s.day>=m.auditNext-3;if(a==="investor")return m.rounds<3&&m.board>=40&&s.rep>=15;if(a==="buyback")return m.equity>0;if(a==="resolvecrisis"||a==="acceptcrisis")return m.crisis>=0;return true}
+function ceoAction(a){const m=s.mgmt;if(!["negotiate","wageup","wagedown","overtime","restday","layoff","qualitywork","safetywork","environmentwork","auditnow","investor","buyback","report","resolvecrisis","acceptcrisis"].includes(a)||!ceoAllowed(a))return false;
+ if(a==="resolvecrisis"||a==="acceptcrisis"){if(!settleCrisis(a==="resolvecrisis"))return false;return true}
+ const price=ceoPrice(a);if(price&&!spend(price))return false;m.last[a]=s.day;
+ if(a==="negotiate"){m.trust=bound(m.trust+20);m.morale=bound(m.morale+8);if(m.trust>=55)m.strike=0;mgNote("Betriebsvereinbarung erzielt.","Works council agreement reached.")}
+ if(a==="wageup"){m.wage++;m.morale=bound(m.morale+12);m.trust=bound(m.trust+10)}
+ if(a==="wagedown"){m.wage--;m.morale=bound(m.morale-16);m.trust=bound(m.trust-20)}
+ if(a==="overtime"){m.overtime=!m.overtime;if(m.overtime)m.trust=bound(m.trust-8)}
+ if(a==="restday"){m.rest=1;m.fatigue=bound(m.fatigue-30);m.morale=bound(m.morale+12);m.trust=bound(m.trust+8)}
+ if(a==="layoff"){const branch=g.sites.find(site=>site.people.length);if(!branch)return false;branch.people.pop();s.staff--;m.morale=bound(m.morale-15);m.trust=bound(m.trust-22);mgNote("Personalabbau: Abfindung gezahlt.","Layoff: severance paid.")}
+ if(a==="qualitywork")m.quality=bound(m.quality+15);if(a==="safetywork")m.safety=bound(m.safety+15);if(a==="environmentwork")m.environment=bound(m.environment+15);
+ if(a==="auditnow")runAudit();
+ if(a==="investor"){m.equity+=15;m.rounds++;s.cash+=35000;m.board=bound(m.board+5);mgNote("Investor: 35.000 € gegen 15 % Beteiligung.","Investor: €35,000 for 15% equity.")}
+ if(a==="buyback"){m.equity-=15;mgNote("15 % Beteiligung zurückgekauft.","Bought back 15% equity.")}
+ if(a==="report"){m.board=bound(m.board+8);mgNote("Strategiebericht an Aufsichtsrat.","Strategy report to the board.")}
+ return true}
+function normalizeSim(raw){const d=simDefaults();d.mgmt=normalizeManagement(raw.mgmt,raw.day,raw.done,raw.revenue,raw.costs);for(const [k,max] of Object.entries({hour:23,debt:1e12,training:5,marketing:5,efficiency:5,dayRevenue:1e12,dayCosts:1e12})){if(raw[k]!==undefined&&!(k==="debt"?Number.isFinite(raw[k])&&raw[k]>=0&&raw[k]<=max:validInt(raw[k],0,max)))throw Error("Invalid simulation save");d[k]=raw[k]??0}if(raw.event!==undefined&&!validInt(raw.event,-1,eventDefs.length-1))throw Error("Invalid event");d.event=raw.event??-1;if(raw.used!==undefined&&(!Array.isArray(raw.used)||raw.used.length!==3||!raw.used.every(x=>typeof x==="boolean")))throw Error("Invalid machine usage");d.used=raw.used??d.used;if(raw.history!==undefined){if(!Array.isArray(raw.history)||raw.history.length>14||!raw.history.every(x=>x&&validInt(x.day,1,1e7)&&validInt(x.revenue,0,1e12)&&validInt(x.costs,0,1e12)))throw Error("Invalid ledger");d.history=raw.history.map(x=>({day:x.day,revenue:x.revenue,costs:x.costs}))}return d}
+const profileKey=id=>id==="guest"?LEGACY_KEY:LEGACY_KEY+"-user-"+encodeURIComponent(id);
+const validName=name=>typeof name==="string"&&/^[\p{L}\p{N} _.-]{2,24}$/u.test(name)&&name===name.trim()&&!["guest","gast"].includes(name.toLowerCase());
+function readProfiles(){try{const raw=JSON.parse(localStorage.getItem(PROFILES_KEY));return Array.isArray(raw)?raw.filter(p=>p&&validName(p.name)&&typeof p.id==="string"&&p.id===p.name.toLocaleLowerCase("en-US")).slice(0,50):[]}catch(e){return []}}
+profiles=readProfiles();
+try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);const raw=JSON.parse(localStorage.getItem(KEY));if(raw)s=normalize(raw)}catch(e){if(localStorage.getItem(KEY))localStorage.setItem(KEY+"-recovery",localStorage.getItem(KEY));}
+function profileName(){return profile==="guest"?tr("Gast","Guest"):(profiles.find(p=>p.id===profile)?.name||profile)}
+function profileMessage(de,en){$("profilestatus").textContent=tr(de,en)}
+function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;let next;try{const raw=localStorage.getItem(profileKey(id));next=raw?normalize(JSON.parse(raw)):initial();if(!raw)next.lang=lang;save();if(!storageOk)throw Error("save failed");localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profil konnte nicht geladen werden.","Profile could not be loaded.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
+function createProfile(name){name=String(name).trim().normalize("NFC");if(!validName(name)){profileMessage("2–24 Zeichen: Buchstaben, Zahlen, Leerzeichen, . _ -","2–24 characters: letters, numbers, spaces, . _ -");return false}const id=name.toLocaleLowerCase("en-US");if(profiles.some(p=>p.id===id)||profiles.length>=50){profileMessage("Name bereits vorhanden oder Profillimit erreicht.","Name already exists or profile limit reached.");return false}const next=[...profiles,{id,name}];try{localStorage.setItem(PROFILES_KEY,JSON.stringify(next));profiles=next}catch(e){profileMessage("Profil konnte nicht gespeichert werden.","Profile could not be saved.");return false}return selectProfile(id)}
+function renderProfiles(){const el=$("profileselect");const options=[{id:"guest",name:tr("Gast","Guest")},...profiles].map(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;return o});el.replaceChildren(...options);el.value=profile;$("activeprofile").textContent=tr("Aktives Profil: ","Active profile: ")+profileName()}
+
+lang=s.lang;
+let storageOk=true;
+function save(){try{s.lang=lang;localStorage.setItem(KEY,JSON.stringify(s));storageOk=true}catch(e){storageOk=false}scheduleCloud()}
+// CLOUD CLIENT START
+class CloudClient {
+ constructor(config,request=(url,options)=>fetch(url,options)){if(!config||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.key))throw Error("Cloud not configured");this.config=config;this.request=request;this.session=null}
+ async call(path,method="GET",body,auth=false){if(auth)await this.ensure();return this.raw(path,method,body,auth?this.session.access_token:null)}
+ async raw(path,method,body,token){const headers={apikey:this.config.key,Accept:"application/json"};if(body!==undefined)headers["Content-Type"]="application/json";if(token)headers.Authorization="Bearer "+token;const result=await this.request(this.config.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store",credentials:"omit",redirect:"error",referrerPolicy:"no-referrer"});if(!result.ok){const err=Error("Cloud request failed");err.status=result.status;throw err}return result.status===204?null:await result.json()}
+ sessionFrom(data){if(!data?.access_token||!data?.refresh_token||!data?.user?.id)throw Error("Invalid session");this.session={...data,expires_at:Math.floor(Date.now()/1000)+(Number(data.expires_in)||3600)};return this.session}
+ async signup(email,password,name){const target=this.config.redirectUrl?"/auth/v1/signup?redirect_to="+encodeURIComponent(this.config.redirectUrl):"/auth/v1/signup";const data=await this.call(target,"POST",{email,password,data:{display_name:name}});return !!data?.access_token&&!!this.sessionFrom(data)}
+ async login(email,password){return this.sessionFrom(await (this.config.inviteAccounts===true&&!email.includes("@")?this.account({action:"login",username:email,password}):this.call("/auth/v1/token?grant_type=password","POST",{email,password})))}
+ async account(body){return this.call("/functions/v1/game-account","POST",body)}
+ async ensure(){if(!this.session)throw Error("Sign in first");if(this.session.expires_at<=Date.now()/1000+60){const old=this.session;try{this.sessionFrom(await this.raw("/auth/v1/token?grant_type=refresh_token","POST",{refresh_token:old.refresh_token},null))}catch(e){this.session=null;throw e}}}
+ async read(){const rows=await this.call("/rest/v1/game_saves?select=state,revision,updated_at","GET",undefined,true);if(!Array.isArray(rows)||rows.length>1)throw Error("Invalid cloud data");return rows[0]||null}
+ async write(state,revision){const rows=await this.call("/rest/v1/rpc/game_save_write","POST",{p_state:state,p_expected_revision:revision},true);if(!Array.isArray(rows)||rows.length!==1){const err=Error("Conflict");err.conflict=true;throw err}return rows[0]}
+ async logout(){const token=this.session?.access_token;this.session=null;if(token)try{await this.raw("/auth/v1/logout","POST",undefined,token)}catch(e){}}
+}
+// CLOUD CLIENT END
+let cloud=null,cloudBusy=false,cloudRevision=null,cloudBound=null,cloudAuto=false,cloudTimer=null,cloudLast="",cloudMessage=null;
+if(CLOUD_CONFIG){try{cloud=new CloudClient(CLOUD_CONFIG)}catch(e){}}
+function cloudStatus(de,en){cloudMessage=[de,en];$("cloudstatus").textContent=tr(de,en)}
+let inviteMode="";
+function cloudUI(){const labels={cloudtitle:tr("Online-Konto & Cloud-Spielstand","Online account & cloud save"),cloudintro:cloud?(cloud.config.inviteAccounts===true?tr("Mit Benutzername und Passwort anmelden. Neue Konten benötigen einen einmaligen Einladungscode. Bestehende E-Mail-Konten funktionieren weiterhin.","Sign in with username and password. New accounts require a single-use invitation. Existing email accounts still work."):(cloud.config.registrationEnabled===true?tr("Registriere dich mit E-Mail, Passwort und Spielernamen. Lade oder speichere deinen Spielstand geräteübergreifend.","Register with email, password and player name. Load or save your game across devices."):tr("Cloud-Beta: Melde dich mit deinem persönlichen Konto an. Neue Konten werden vorerst vom Betreiber angelegt, bis der E-Mail-Versand eingerichtet ist.","Cloud beta: Sign in with your personal account. New accounts are provisioned by the administrator until email delivery is configured."))):tr("Cloud-Speicherung ist vorbereitet, aber noch nicht mit dem Server verbunden. Lokale Spielstände funktionieren weiterhin.","Cloud saving is prepared but not connected to a server. Local saves still work."),cloudnamelabel:tr("Spielername (Registrierung)","Player name (registration)"),cloudemaillabel:cloud?.config.inviteAccounts===true?tr("Benutzername oder E-Mail","Username or email"):tr("E-Mail","Email"),cloudpasslabel:tr("Kontopasswort","Account password"),cloudregister:tr("Konto erstellen","Create account"),cloudrecover:tr("Passwort vergessen","Forgot password"),invitelabel:tr("Einladungscode","Invitation code"),recoverylabel:tr("Bisheriger Wiederherstellungscode","Previous recovery code"),recoverywarning:tr("Sichere diesen neuen Wiederherstellungscode außerhalb des Spiels. Er ersetzt bei Erfolg jeden bisherigen Code. Ohne ihn ist eine automatische Wiederherstellung nicht möglich.","Keep this new recovery code outside the game. It replaces any previous code on success. Automatic recovery is impossible without it."),recoveryconfirmtext:tr("Ich habe den neuen Code sicher gespeichert.","I have securely saved the new code."),invitesubmit:inviteMode==="recover"?tr("Passwort zurücksetzen","Reset password"):tr("Konto anlegen","Create account"),invitecancel:tr("Abbrechen","Cancel"),cloudlogin:tr("Anmelden","Sign in"),cloudload:tr("Cloud-Spielstand laden","Load cloud save"),cloudsave:tr("In Cloud speichern","Save to cloud"),cloudlogout:tr("Konto abmelden","Sign out of account"),cloudautolabel:tr("Automatisch synchronisieren (für dieses lokale Profil)","Auto-sync (for this local profile)")};for(const [id,value] of Object.entries(labels))$(id).textContent=value;const logged=!!cloud?.session;$("cloudauthfields").hidden=!cloud||logged;$("cloudcontrols").hidden=!logged;const invited=cloud?.config.inviteAccounts===true,canRegister=cloud?.config.registrationEnabled===true||invited;$("cloudregister").hidden=!canRegister;$("cloudrecover").hidden=!invited;$("cloudnamefield").hidden=invited||!canRegister;$("invitepanel").hidden=!inviteMode||logged;$("invitefield").hidden=inviteMode!=="register";$("recoveryfield").hidden=inviteMode!=="recover";$("cloudlogin").hidden=!!inviteMode;$("cloudregister").hidden=!canRegister||!!inviteMode;$("cloudrecover").hidden=!invited||!!inviteMode;$("invitesubmit").disabled=cloudBusy||!$("recoveryconfirmed").checked;$("cloudwho").textContent=logged?tr("Konto: ","Account: ")+(cloud.session.user.user_metadata?.display_name||cloud.session.user.email||""):"";$("cloudrev").textContent=cloudRevision===null?tr("Cloud-Stand noch nicht abgefragt.","Cloud save not checked yet."):cloudRevision===0?tr("Noch kein Cloud-Spielstand.","No cloud save yet."):tr("Cloud-Version: ","Cloud revision: ")+cloudRevision;for(const id of ["cloudregister","cloudlogin","cloudload","cloudsave","cloudlogout","cloudrecover","invitecancel"])$(id).disabled=cloudBusy||(["cloudload","cloudsave"].includes(id)&&cloudRevision===null);$("cloudauto").disabled=cloudBusy||!logged||cloudBound!==KEY;$("cloudauto").checked=cloudAuto&&cloudBound===KEY;if(cloudMessage)$("cloudstatus").textContent=tr(...cloudMessage)}
+function inviteStart(mode){if(!cloud?.config.inviteAccounts||cloudBusy)return;inviteMode=mode;const bytes=crypto.getRandomValues(new Uint8Array(32));$("newrecovery").value=Array.from(bytes,x=>x.toString(16).padStart(2,"0")).join("");$("recoveryconfirmed").checked=false;$("invitecode").value="";$("recoverycode").value="";$("cloudpassword").value="";cloudStatus("Benutzername (3–24 Zeichen, a–z, 0–9, _ oder -) und neues Passwort mit mindestens 12 Zeichen eingeben.","Enter a username (3–24 characters, a–z, 0–9, _ or -) and a new password of at least 12 characters.");cloudUI()}
+function inviteCancel(){inviteMode="";for(const id of ["newrecovery","invitecode","recoverycode","cloudpassword"])$(id).value="";$("recoveryconfirmed").checked=false;cloudUI()}
+async function inviteSubmit(){if(!inviteMode||cloudBusy||!$("recoveryconfirmed").checked)return;const username=$("cloudemail").value.trim().toLowerCase(),password=$("cloudpassword").value,newRecovery=$("newrecovery").value,mode=inviteMode,code=$(mode==="register"?"invitecode":"recoverycode").value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9_-]{2,23}$/.test(username)||password.length<12||password.length>128||!/^[a-f0-9]{64}$/.test(code)){cloudStatus("Benutzername, Passwort oder Code ungültig.","Invalid username, password or code.");return}cloudBusy=true;cloudUI();try{await cloud.account({action:mode,username,password,newRecovery,...(mode==="register"?{invite:code}:{recovery:code})});inviteCancel();cloudStatus(mode==="register"?"Konto angelegt. Jetzt anmelden.":"Passwort geändert. Jetzt anmelden.",mode==="register"?"Account created. Sign in now.":"Password changed. Sign in now.")}catch(e){cloudStatus("Vorgang nicht bestätigt. Bewahre beide Codes auf. Prüfe den Benutzernamen oder kontaktiere den Betreiber; ein Code kann bereits verbraucht sein.","Operation not confirmed. Keep both codes. Check the username or contact the administrator; a code may already have been consumed.")}finally{$("cloudpassword").value="";cloudBusy=false;cloudUI()}}
+function stopCloudAuto(){cloudAuto=false;cloudBound=null;cloudLast="";if(cloudTimer!==null&&typeof clearTimeout==="function")clearTimeout(cloudTimer);cloudTimer=null}
+function cloudError(e){if(e.conflict){stopCloudAuto();cloudRevision=null;cloudStatus("Konflikt: Ein anderes Gerät hat gespeichert. Erneut anmelden und Cloud-Stand laden. Lokaler Stand bleibt erhalten.","Conflict: Another device saved. Sign in again and load the cloud save. Your local save is unchanged.")}else{stopCloudAuto();cloudStatus("Cloud-Verbindung oder Anmeldung fehlgeschlagen. Lokaler Stand bleibt erhalten.","Cloud connection or sign-in failed. Your local save is unchanged.")}}
+async function cloudAuth(register){if(!cloud||cloudBusy||register&&cloud.config.registrationEnabled!==true)return;const email=$("cloudemail").value.trim(),password=$("cloudpassword").value,name=$("cloudname").value.trim().normalize("NFC");if(!email||!password||(register&&(!validName(name)||password.length<12))){cloudStatus("E-Mail und Passwort erforderlich; bei Registrierung gültiger Spielername und mindestens 12 Zeichen Passwort.","Email and password required; registration needs a valid player name and at least 12 password characters.");return}cloudBusy=true;stopCloudAuto();cloudRevision=null;cloudUI();try{if(register){const active=await cloud.signup(email,password,name);if(!active){cloudStatus("Prüfe deine E-Mail zur Bestätigung und melde dich danach an.","Check your email to confirm, then sign in.");return}}else await cloud.login(email,password);const remote=await cloud.read();cloudRevision=remote?.revision||0;cloudStatus("Angemeldet. Cloud-Stand laden oder lokalen Spielstand bewusst hochladen.","Signed in. Load the cloud save or explicitly upload the local save.")}catch(e){cloudError(e)}finally{$("cloudpassword").value="";cloudBusy=false;cloudUI()}}
+async function cloudPull(){if(!cloud?.session||cloudBusy)return;if(!confirm(tr("Cloud-Stand in dieses lokale Profil laden? Lokaler Stand wird ersetzt.","Load cloud save into this local profile? The local save will be replaced.")))return;cloudBusy=true;const key=KEY,localBefore=JSON.stringify(s);stopCloudAuto();cloudUI();try{const remote=await cloud.read();cloudRevision=remote?.revision||0;if(!remote){cloudStatus("Noch kein Cloud-Spielstand vorhanden.","No cloud save exists yet.");return}const next=normalize(remote.state);if(key!==KEY||JSON.stringify(s)!==localBefore)throw Error("Local state changed during load");s=next;lang=s.lang;selected=0;cloudBound=KEY;cloudLast=JSON.stringify(s);restore();cloudStatus("Cloud-Spielstand geladen.","Cloud save loaded.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI()}}
+async function cloudPush(automatic=false){if(!cloud?.session||cloudBusy||cloudRevision===null)return;if(automatic&&(!cloudAuto||cloudBound!==KEY))return;if(!automatic&&cloudBound!==KEY&&cloudRevision>0&&!confirm(tr("Vorhandenen Cloud-Spielstand mit diesem lokalen Profil ersetzen?","Replace the existing cloud save with this local profile?")))return;const key=KEY,state=JSON.stringify(s),expected=cloudRevision;if(automatic&&state===cloudLast)return;cloudBusy=true;cloudUI();try{const row=await cloud.write(JSON.parse(state),expected);cloudRevision=row.revision;if(key===KEY){cloudBound=key;cloudLast=state}cloudStatus("Cloud-Spielstand gespeichert.","Cloud save saved.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI();scheduleCloud()}}
+function scheduleCloud(){if(!cloudAuto||cloudBusy||cloudBound!==KEY||!cloud?.session||JSON.stringify(s)===cloudLast||typeof setTimeout!=="function")return;if(cloudTimer!==null)clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>{cloudTimer=null;cloudPush(true)},1500)}
+async function cloudLogout(){if(cloudBusy)return;stopCloudAuto();cloudRevision=null;cloudBusy=true;cloudUI();try{await cloud?.logout()}finally{cloudBusy=false;cloudStatus("Konto abgemeldet.","Signed out of account.");cloudUI()}}
+function note(de,en=de){s.log.unshift({day:s.day,de,en});s.log=s.log.slice(0,45)}
+function notify(msg){const el=$("toast");el.textContent=msg;el.hidden=false;if(typeof setTimeout==="function"){clearTimeout(notify.timer);notify.timer=setTimeout(()=>el.hidden=true,3200)}}
+function unlock(id){if(s.mgmt.fired)return false;const d=skillDefs.find(x=>x[0]===id);if(!d||has(id)||points()<d[2]||(d[3]&&!has(d[3])))return false;s.skills.push(id);note("Skill freigeschaltet: "+d[4],"Skill unlocked: "+d[5]);return true}
+function achievements(){for(const t of trophyDefs)if(!s.trophies.includes(t[0])&&t[5](s)){s.trophies.push(t[0]);note("Trophäe: "+t[1],"Trophy: "+t[2]);notify(tr("Trophäe: "+t[1],"Trophy: "+t[2]))}}
+function material(j){return Math.round(j.cost*(has("buy")?.9:1))}
+function overhead(){return Math.round(managementOverhead()*(450+s.staff*165)*(has("cost")?.85:1)*(s.shift===2?1.55:1)*(1-s.efficiency*.04)*(has("energy")?.9:1)*(s.event<0?1:eventDefs[s.event][3]/100))}
+function hireprice(){return has("people")?1190:1400}
+function status(de,en){$("savestatus").textContent=tr(de,en)}
+function slotKey(){return profile==="guest"?LEGACY_KEY+"-slot":KEY+":slot"}
+function manualSave(){try{localStorage.setItem(slotKey(),JSON.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
+function slotInfo(){$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=JSON.parse(localStorage.getItem(slotKey()));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
+function loadSlot(){try{const raw=localStorage.getItem(slotKey());if(raw){const next=normalize(JSON.parse(raw));if(confirm(tr("Manuellen Spielstand laden?","Load manual save?"))){speed=0;s=next;lang=s.lang;selected=0;restore();status("Spielstand geladen.","Save loaded.")}}}catch(e){status("Ungültiger Spielstand.","Invalid save.")}}
+function exportSave(){const data=JSON.stringify(s,null,2);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
+async function importSave(file){try{if(!file||file.size>1000000)throw Error("Invalid file");const next=normalize(JSON.parse(await file.text()));if(!confirm(tr("Aktuellen Spielstand ersetzen?","Replace current save?")))return false;s=next;lang=s.lang;selected=0;restore();status("Spielstand importiert.","Save imported.");return true}catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}}
+function spend(n){if(s.mgmt.fired||s.cash<n){note("Nicht genügend Kapital.","Insufficient funds.");return false}s.cash-=n;s.costs+=n;s.dayCosts+=n;return true}
+function businessAction(action){if(s.mgmt.fired)return false;if(s.cash<0&&action!=="loan")return false;
+ if(action==="loan"&&s.debt<=40000){s.debt+=10000;s.cash+=10000;note("Kredit aufgenommen: 10.000 €","Loan taken: €10,000")}
+ else if(action==="repay"&&s.debt>0&&s.cash>=Math.min(10000,s.debt)){const n=Math.min(10000,s.debt);s.debt-=n;s.cash-=n;note("Kredit getilgt: "+n+" €","Loan repaid: €"+n)}
+ else if(action==="train"&&s.training<5&&spend(trainingCost())){s.training++;note("Team geschult","Team trained")}
+ else if(action==="campaign"&&s.marketing<5&&spend(2000*(s.marketing+1))){s.marketing++;note("Marketing ausgebaut","Marketing expanded")}
+ else if(action==="energy"&&s.efficiency<5&&spend(2500*(s.efficiency+1))){s.efficiency++;note("Energieeffizienz verbessert","Energy efficiency improved")}
+ else return false;return true
+}
+function trainingCost(){return Math.round(1500*(s.training+1)*(has("coach")?.75:1))}
+function workshopTotals(w) {
+ const jobs=w?.sites.flatMap(site=>site.shop.jobs)||[];
+ const amounts=Object.entries(w?.total||{}).filter(([key])=>!["loan","repay","equity"].includes(key));
+ return {
+  earned:Math.round(amounts.reduce((n,[,v])=>n+Math.max(0,v),0)),
+  spent:Math.round(amounts.reduce((n,[,v])=>n-Math.min(0,v),0)),
+  done:jobs.filter(job=>job.phase==="paid").length,
+  onTime:jobs.filter(job=>job.phase==="paid"&&job.delivered<=job.due).length,
+  hours:Math.floor((w?.t||0)/30+1e-7),paidOut:w?.careerDividend||0
+ };
+}
+function operationsBrief(){
+ const actions=[["wageup","Löhne erhöhen"],["wagedown","Löhne senken"],["layoff","Entlassung"],["safetywork","Arbeitsschutz"],["environmentwork","Umweltprojekt"],["report","Strategiebericht"],["buyback","Anteile zurückkaufen"],["acceptcrisis","Krisenfolgen akzeptieren"],["negotiate","Betriebsvereinbarung"],["overtime",s.mgmt.overtime?"Überstunden beenden":"Überstunden anordnen"],["restday","Erholungstag"],["qualitywork","Qualitätsprogramm"],["auditnow","Sonderaudit"],["investor","Beteiligung anbieten"],["resolvecrisis","Krise bearbeiten"]];
+ const m=s.mgmt;
+ return {metrics:[['Modus',({normal:'Normal',hard:'Manager',hardcore:'Hardcore'})[m.mode]],['Zufriedenheit',m.morale+'/100'],['Ermüdung',m.fatigue+'/100'],['Lohnstufe',m.wage+'/3'],['Streik',m.strike+' Tage'],['Nächstes Audit',auditLabel(m.auditType)[0]+' · Tag '+m.auditNext],['Bereitschaft',auditScore(m.auditType)+' / '+difficulty().audit],['Auditbilanz',m.auditPass+' bestanden · '+m.auditFail+' verfehlt'],['Eigene Anteile',(100-m.equity)+' %'],['Nächste Bewertung','Tag '+m.boardNext],['Lieferziel',(s.done-m.baseDone)+' / '+difficulty().target],['Gewinnziel',money(s.revenue-m.baseRevenue-s.costs+m.baseCosts)+' / '+money(difficulty().profit)]],
+ events:m.events,crisis:m.fired?'Geschäftsführung abberufen.':m.crisis<0?'Keine aktive Krise.':crisisCatalog()[m.crisis][0]+' · Frist Tag '+m.crisisDue,
+ business:[['loan','Kredit +10.000 €',s.debt<=40000],['repay','Kredit tilgen',s.debt>0&&s.cash>=Math.min(10000,s.debt)],['train','Teamschulung · '+money(trainingCost()),s.training<5&&s.cash>=trainingCost()],['campaign','Vertrieb · '+money(2000*(s.marketing+1)),s.marketing<5&&s.cash>=2000*(s.marketing+1)],['energy','Energieeffizienz · '+money(2500*(s.efficiency+1)),s.efficiency<5&&s.cash>=2500*(s.efficiency+1)]].map(([key,label,enabled])=>({key,label,enabled})),
+ cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:managementCapacity()*(has("lean")?1.15:1)*(has("auto")?1.25:1),
+ actions:actions.map(([key,label])=>({key,label,cost:ceoPrice(key),enabled:ceoAllowed(key)})),
+ skills:skillDefs.map(([key,,cost,prior,label,,effect])=>({key,cost,label,effect,owned:has(key),enabled:!has(key)&&points()>=cost&&(!prior||has(prior))})),
+ trophies:trophyDefs.map(([key,label,,goal])=>({label,goal,earned:s.trophies.includes(key)}))};
+}
+function validateWorkshop(w){
+ if(w==null)return;
+ if(w.version!==2||!Number.isFinite(w.t)||w.t<0||!Number.isFinite(w.cash)||!w.total||
+ !Array.isArray(w.sites)||w.sites.length>3||!w.sites.every(site=>["hafen","mitte","west"].includes(site.id)&&Array.isArray(site.people)&&Array.isArray(site.presses)&&Array.isArray(site.shop?.jobs))||
+ !Object.values(w.total).every(Number.isFinite)||!validInt(w.careerDividend??0,0,1e12))throw Error("Invalid workshop");
+}
+$("manualsave").onclick=manualSave;$("loadslot").onclick=loadSlot;$("exportsave").onclick=exportSave;$("importsave").onclick=()=>$("savefile").click();$("savefile").onchange=async()=>{await importSave($("savefile").files[0]);$("savefile").value=""};
+$("cloudregister").onclick=()=>cloud?.config.inviteAccounts===true?inviteStart("register"):cloudAuth(true);$("cloudrecover").onclick=()=>inviteStart("recover");$("invitecancel").onclick=inviteCancel;$("invitesubmit").onclick=inviteSubmit;$("recoveryconfirmed").onchange=cloudUI;$("cloudlogin").onclick=()=>cloudAuth(false);$("cloudload").onclick=cloudPull;$("cloudsave").onclick=()=>cloudPush(false);$("cloudlogout").onclick=cloudLogout;$("cloudauto").onchange=()=>{cloudAuto=$("cloudauto").checked&&cloudBound===KEY;scheduleCloud();cloudUI()};$("profileform").onsubmit=e=>{e.preventDefault();if(createProfile($("username").value))$("username").value=""};$("switchprofile").onclick=()=>selectProfile($("profileselect").value);
+let previous=null;
+function totals(w){
+ const v=workshopTotals(w);
+ v.projects=w.sites.reduce((n,site)=>n+(site.studio?.completed||0),0);
+ return v;
+}
+function migrateOrders(w){
+ if(!s.jobs.length||!w.sites.length)return;
+ const site=w.sites[0];ensureShop(w);
+ for(const old of s.jobs){
+  const base=BY_ORDER[old.machine===1?'cafe':'label'];
+  const id='career-'+old.id;
+  const job=newOrder(w,site,id,90,{...base,id,title:old.name,client:old.client,copies:Math.max(1,old.left),file:null});
+  if(!job)throw Error('Auftragsübernahme fehlgeschlagen');
+  job.price=old.value;job.due=w.t+(old.due-s.day)*24*HOUR;
+  if(!old.left){job.phase='dispatch';job.quality={pass:true};}
+  job.archive.push({t:w.t,text:'Übernommen · '+old.qty+' bestellt, '+old.left+' Stück offen.'});
+ }
+ s.jobs=[];
+}
+function bind(w){
+ if(!s.unified){
+  w.legacyEquipment=s.machines.map(m=>({...m}));w.legacyStaff=s.staff;
+  if(w.founding)w.openingCapital=s.cash;
+  else book(w,'equity',s.cash);
+  w.debt+=s.debt;s.unified=true;
+ }
+ w.openingCapital??=({normal:10000,hard:8000,hardcore:6000})[s.mgmt.mode];
+ s.dayOffset??=Math.max(0,s.day-sameDay(w.t));
+ w.calendarOffset=s.dayOffset;s.workshop=w;previous=totals(w);
+ w.careerRate=rate();
+}
+function rate(){return managementCapacity()*(1+(has('lean')?.15:0)+(has('auto')?.25:0)+(has('flow')?.15:0)+(has('setup')?.1:0)+s.training*.06);}
+function collect(){
+ if(!g||s.workshop!==g)return;
+ if(g.legacyEquipment&&g.sites.length){
+  const site=g.sites[0];
+  for(const [index,model] of ['flexo','toner'].entries()){
+   const m=g.legacyEquipment[index];addPress(g,site,model);
+   const press=site.presses.at(-1);press.wear=100-m.condition;press.careerLevel=m.level;
+  }
+  site.machines.cut+=g.legacyEquipment[2].level;
+  for(let i=0;i<g.legacyStaff;i++){
+   const recruit=candidates(g)[0];if(!recruit)break;
+   site.people.push({...recruit,id:g.nextWorker++,role:ROLE_KEYS[i%ROLE_KEYS.length],shift:'early',hiredAt:g.t,xp:0,seed:recruit.id,next:g.t+HOUR,end:0,flagged:false});
+   g.taken.push(recruit.id);g.candidateCursor=candidateStart(g);
+  }
+  delete g.legacyEquipment;delete g.legacyStaff;
+ }
+ migrateOrders(g);
+ const cur=totals(g),old=previous||cur;
+ for(const [field,day,key] of [['revenue','dayRevenue','earned'],['costs','dayCosts','spent']]){
+  const n=Math.max(0,cur[key]-old[key]);s[field]+=n;s[day]+=n;
+ }
+ const done=Math.max(0,cur.done-old.done),ok=Math.min(done,Math.max(0,cur.onTime-old.onTime));
+ s.done+=done;s.onTime+=ok;s.xp+=done*60+ok*40+45*Math.max(0,cur.projects-old.projects);
+ s.rep=bound(s.rep+3*ok-2*(done-ok));
+ previous=cur;s.cash=g.cash;s.debt=g.debt;s.staff=g.sites.reduce((n,site)=>n+site.people.length,0);
+ s.hour=Math.floor((g.t/HOUR+8)%24);
+ const today=sameDay(g.t)+(s.dayOffset||0);
+ while(s.day<today){
+  s.day++;const before=s.cash;managementDay(Boolean(done));
+  if(s.cash!==before)book(g,'overhead',s.cash-before);
+  s.history.unshift({day:s.day-1,revenue:s.dayRevenue,costs:s.dayCosts});s.history=s.history.slice(0,14);s.dayRevenue=0;s.dayCosts=0;
+ }
+ previous=totals(g);g.careerRate=rate();g.careerEnded=s.mgmt.fired;
+ if(g.careerEnded)speed=0;
+ achievements();
+}
+function checkpoint(){collect();save();return storageOk;}
+function restore(){
+ speed=0;g=null;previous=null;autoSlot=null;showScreen('menu');
+ document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
+ renderProfiles();cloudUI();slotInfo();save();
+}
+function resume(){
+ if(s.workshop){start(s.workshop);return true;}
+ if(!s.unified){start(newFounding(profileName(),makeWorldSeed()));return true;}
+ return false;
+}
+function decide(group,key){
+ if(!g||g.founding||g.careerEnded)return;
+ collect();const before=g.cash;
+ const ok=group==='skill'?unlock(key):group==='ceo'?ceoAction(key):businessAction(key);
+ if(!ok)return;
+ if(s.cash!==before)book(g,key==='loan'||key==='repay'?key:key==='investor'?'equity':'overhead',s.cash-before);
+ g.debt=s.debt;previous=totals(g);checkpoint();
+}
+function accounts(){
+ const slots=saves();$('zip-slots').hidden=!slots.length;
+ $('zip-select').replaceChildren(...slots.map(slot=>new Option(slot.label,slot.id)));
+ speed=0;$('account-language').value=lang;checkpoint();renderProfiles();cloudUI();slotInfo();$('accounts').showModal();}
+$('zip-load').onclick=()=>{
+ const slot=saves().find(x=>x.id===$('zip-select').value);
+ if(!slot||!confirm('Gesicherten ZIP-Spielstand in dieses Profil übernehmen?'))return;
+ ensureShop(slot.game);validateWorkshop(slot.game);manualSave();stopCloudAuto();
+ s=initial();s.workshop=slot.game;s.lang=lang;restore();$('accounts').close();start(slot.game);
+};
+$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';cloudUI();renderProfiles();save()};
+$('new-career').onclick=()=>{
+ if(!confirm(tr('Aktuelle Firma in diesem Profil ersetzen?','Replace the current company in this profile?')))return;
+ manualSave();stopCloudAuto();s=initial();s.lang=lang;restore();$('accounts').close();
+};
+$('navsaves').onclick=accounts;$('account-close').onclick=()=>$('accounts').close();
+$('logout').onclick=()=>{checkpoint();location.replace(location.pathname+'?logout='+Date.now()+'#staticrypt_logout')};
+for(const [id,label] of Object.entries({savetitle:'',profiletitle:'Spielerprofile',profileintro:'Jedes Profil führt seine eigene Firma.',usernamelabel:'Profilname',existinglabel:'Vorhandenes Profil',switchprofile:'Wechseln',createprofile:'Profil anlegen',saveintro:'Lokaler Sicherungsstand',manualsave:'Sicherung anlegen',loadslot:'Sicherung laden',exportsave:'Datei exportieren',importsave:'Datei importieren'}))$(id).textContent=label;
+document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
+return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
+ brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
+ calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
+ setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
+ costFactor(type){return (type==='interest'&&has('risk')?.5:1)*(type==='hiring'&&has('people')?.85:1)*(type==='supplies'&&has('buy')?.9:1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(has('energy')?.9:1):1)*(type==='fixed'&&has('cost')?.85:1)*(type==='payroll'?managementOverhead():1);},
+ salesFactor(){return 1+s.marketing*.04+(has('margin')?.1:0)+(has('sales')?.15:0)+(has('market')?.1:0);}
+};
+})();

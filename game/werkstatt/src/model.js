@@ -159,6 +159,7 @@ const currentHour = g => Math.floor(g.t / HOUR + 1e-7);
 const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' → ');
 
 function book(g, type, amount, site = null, at = g.t) {
+  if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
   amount = moneyRound(amount);
   if (!amount) return;
   g.cash = moneyRound(g.cash + amount);
@@ -225,7 +226,7 @@ function rentFirstSite(g,id) {
   site.deposit=offer.deposit;
   site.stockProduction=false;
   g.sites.push(site);g.selected=id;g.founding=false;
-  book(g,'equity',FOUNDING_CAPITAL);
+  book(g,'equity',g.openingCapital??FOUNDING_CAPITAL);
   book(g,'capex',-offer.deposit,site);
   return true;
 }
@@ -1012,5 +1013,6 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   }
   if(!closed&&currentHour(g)>hour)closeHour(g);
   advanceFinance(g,from);
+  if(sameDay(from)!==sameDay(g.t)&&typeof Career!=="undefined")Career.dayPassed();
 }
 

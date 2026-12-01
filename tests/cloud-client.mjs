@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const source=readFileSync(new URL("../game/index.html",import.meta.url),"utf8").split("// CLOUD CLIENT START")[1].split("// CLOUD CLIENT END")[0];
+const source=readFileSync(new URL("../game/werkstatt/src/career.js",import.meta.url),"utf8").split("// CLOUD CLIENT START")[1].split("// CLOUD CLIENT END")[0];
 const CloudClient=new Function(source+"\nreturn CloudClient;")();
 const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key"};
 const rows=new Map(),calls=[];let serial=0;

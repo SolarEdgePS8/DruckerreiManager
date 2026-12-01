@@ -58,7 +58,7 @@ const headlines={
 
 function clock(t) {
   const minutes=480+Math.floor(t/HOUR*60+.0001);
-  return 'Tag '+sameDay(t)+' · '+String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
+  return 'Tag '+(sameDay(t)+(g?.calendarOffset||0))+' · '+String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0');
 }
 function businessDate(t) {
   const index=monthAt(t);
@@ -93,7 +93,7 @@ function mount(id,html) {
     if(detail.open)openDetails.add(detail.dataset.keep);
     else openDetails.delete(detail.dataset.keep);
   }
-  node.innerHTML=html;
+  node.innerHTML=DOMPurify.sanitize(html);
   for(const detail of node.querySelectorAll('details[data-keep]'))detail.open=openDetails.has(detail.dataset.keep);
   if(focused) node.querySelector('[data-focus="'+CSS.escape(focused)+'"]')?.focus({preventScroll:true});
   mountCache.set(id,html);
@@ -158,11 +158,7 @@ function storeSlot(id,label,idle=false) {
   }
 }
 function autosave(idle=speed>0) {
-  if(window.parent!==window&&g){
-    parent.postMessage({kind:'workshop-checkpoint',game:g},'*');
-    return true;
-  }
-  return autoSlot&&storeSlot(autoSlot,g.name,idle); }
+  return g ? Career.checkpoint() : false; }
 function nextShiftAfterClose(game,t) {
   const shifts=new Set(game.sites.filter(site=>site.active).flatMap(site=>site.people.map(person=>person.shift??'legacy')));
   if(shifts.size>1||shifts.has('legacy'))return null;
@@ -217,9 +213,9 @@ function renderFoundation() {
   const choices=Object.entries(RENTALS).map(([key,rent])=>{
     const place=REGIONS[key];
     const floor=FLOOR_SPECS[key];
-    return '<article class="card stack rental-card"><div class="building-photo '+key+'" role="img" aria-label="Außenansicht '+place.name+'"></div><div class="rental-content stack"><div class="kicker">'+place.district+'</div><h2>'+place.name+'</h2><p>'+place.info+'</p><div class="stats">'+stat('Kaution',money(rent.deposit))+stat('Miete je Spielstunde',money(rent.rent))+stat('Grundbetrieb je Spielstunde',money(place.fixed))+stat('Druckbetrieb',districtHours(place))+stat('Grundriss',floor.width+' × '+floor.height+' Felder')+stat('Verfügbar nach Kaution',money(FOUNDING_CAPITAL-rent.deposit))+'</div>'+button('rent-first',key,'Gebäude mieten',{primary:true})+'</div></article>';
+    return '<article class="card stack rental-card"><div class="building-photo '+key+'" role="img" aria-label="Außenansicht '+place.name+'"></div><div class="rental-content stack"><div class="kicker">'+place.district+'</div><h2>'+place.name+'</h2><p>'+place.info+'</p><div class="stats">'+stat('Kaution',money(rent.deposit))+stat('Miete je Spielstunde',money(rent.rent))+stat('Grundbetrieb je Spielstunde',money(place.fixed))+stat('Druckbetrieb',districtHours(place))+stat('Grundriss',floor.width+' × '+floor.height+' Felder')+stat('Verfügbar nach Kaution',money((g.openingCapital??FOUNDING_CAPITAL)-rent.deposit))+'</div>'+button('rent-first',key,'Gebäude mieten',{primary:true})+'</div></article>';
   }).join('');
-  mount('found-options','<div class="card founding-note"><strong>'+money(FOUNDING_CAPITAL)+' Startkapital</strong></div><div class="cards">'+choices+'</div>');
+  mount('found-options','<div class="card founding-note"><strong>'+money((g.openingCapital??FOUNDING_CAPITAL))+' Startkapital</strong></div><div class="cards">'+choices+'</div>');
 }
 function makeWorldSeed() { return Math.floor(Math.random()*0x100000000); }
 function clearQueuedAutomation(state) {
@@ -262,7 +258,7 @@ function switchDispatchMode(manual) {
 }
 function start(state,id=makeID(),away=0) {
   state.worldSeed??=makeWorldSeed();
-  g=state;if(careerHome)g.careerRate=careerHome.brief.rate;g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
+  g=state;Career.bind(state);g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
   restoreDispatchMode(g);
   selectedOperator=findSite()?.shop.founderRetired?null:0;
   view3D.clearMoves?.();
@@ -290,7 +286,7 @@ function leave(to='menu') {
 }
 function dialog(title,body) {
   const panel=el('dialog');
-  el('dialog-content').innerHTML='<div class="dialog-title"><h2 id="modal-title">'+title+'</h2><button data-act="close" aria-label="Dialog schließen">×</button></div><div class="dialog-body">'+body+'</div>';
+  el('dialog-content').innerHTML=DOMPurify.sanitize('<div class="dialog-title"><h2 id="modal-title">'+title+'</h2><button data-act="close" aria-label="Dialog schließen">×</button></div><div class="dialog-body">'+body+'</div>');
   panel.setAttribute('aria-labelledby','modal-title');
   if(!panel.open) panel.showModal();
 }
@@ -755,20 +751,10 @@ document.addEventListener('click',event=>{
   if(!target||target.disabled)return;
   const {act,key}=target.dataset;
   if(pauseBlocked(act)||awayBlocked(act))return;
-  if(window.parent!==window && act==='management'){
-    speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true,destination:key},'*');return;
-  }
-  if(window.parent!==window && ['new','load'].includes(act)){
-    if(g||careerHome?.game){start(g||careerHome.game);return;}
-    if(act==='load'){parent.postMessage({kind:'workshop-checkpoint',game:null,exit:true,destination:'saves'},'*');return;}
-    if(!careerHome?.canFound){alertUser('Für die Gründung braucht die Zentrale 10.000 €.');return;}
-  }
-  if(window.parent!==window && act==='save'){
-    autosave();alertUser('Werkstand im Karriereprofil gesichert.');return;
-  }
-  if(act==='career-dividend'&&window.parent!==window&&g.cash>=1000){
-    book(g,'equity',-1000);g.careerDividend=(g.careerDividend||0)+1000;autosave();render(true);return;
-  }
+  if(act==='new'&&Career.resume())return;
+  if(act==='load'){Career.accounts();return;}
+  if(act==='save'){autosave();Career.accounts();return;}
+  if(g?.careerEnded&&viewMode==='play'&&!['menu','tab','detail-nav','theme','close'].includes(act)){alertUser('Die Geschäftsführung wurde abberufen.');return;}
   if(act==='theme') {
     themePreference=document.documentElement.dataset.theme==='dark'?'light':'dark';
     try { localStorage.setItem(THEME_KEY,themePreference); } catch {}
@@ -778,7 +764,7 @@ document.addEventListener('click',event=>{
   if(act==='menu') { leave();return; }
   if(act==='exit') { leave('exit');return; }
   if(act==='new') {
-    dialog('Neue Druckerei gründen','<form id="new-form" class="stack"><label class="field">Firmenname<input name="name" maxlength="45" required value="Hafendruck" autofocus></label><p class="muted">Du startest ohne Gebäude, Maschinen oder Personal. Die erste Aufgabe ist die Suche nach einem geeigneten Mietobjekt.</p><button class="primary" type="submit">Gebäude suchen</button></form>');
+    dialog('Neue Druckerei gründen','<form id="new-form" class="stack"><label class="field">Firmenname<input name="companyName" maxlength="45" required value="Hafendruck" autofocus></label><label class="field">Schwierigkeit<select name="difficulty"><option value="normal">Normal</option><option value="hard">Manager</option><option value="hardcore">Hardcore</option></select></label><p class="muted">Du startest ohne Gebäude, Maschinen oder Personal. Die erste Aufgabe ist die Suche nach einem geeigneten Mietobjekt.</p><button class="primary" type="submit">Gebäude suchen</button></form>');
     return;
   }
   if(act==='load') { showLoad();return; }
@@ -1053,7 +1039,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
-    case 'director-skill': case 'director-ceo': parent.postMessage({kind:'workshop-decision',group:act.slice(9),key},'*');break;
+    case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
     case 'studio-event': resolveStudioEvent(g,site);break;
     case 'studio-start': studioStart(g,site,Number(key));break;
     case 'studio-train': studioTrain(g,site,key);break;
@@ -1185,8 +1171,8 @@ document.addEventListener('submit',event=>{
   event.preventDefault();
   const fields=new FormData(event.target);
   if(event.target.id==='new-form') {
-    const name=String(fields.get('name')).trim().slice(0,45);
-    if(name)start(newFounding(name,makeWorldSeed()));
+    const name=String(fields.get('companyName')).trim().slice(0,45);
+    if(name){Career.setMode(fields.get("difficulty"));start(newFounding(name,makeWorldSeed()));}
   } else if(event.target.id==='save-form') {
     const name=String(fields.get('label')).trim().slice(0,50);
     if(name&&storeSlot(makeID(),name)) { el('dialog').close();alertUser('Speicherstand angelegt.'); }
@@ -1242,24 +1228,3 @@ setInterval(()=>{
 },200);
 setInterval(()=>{ if(viewMode==='play'&&g&&!document.hidden)autosave(); },5000);
 
-let careerHome=null;
-// A career workshop belongs to the active manager profile, including its cloud save.
-if(window.parent!==window){
- document.documentElement.dataset.career='true';
- window.addEventListener('message',event=>{
-  if(event.source!==parent)return;
-  if(event.data?.kind==='career-start'&&!g){
-   careerHome=event.data;
-   if(event.data.game)event.data.game.careerRate=event.data.brief.rate;
-   if(event.data.home){
-    const button=document.querySelector('[data-act=new]');
-    if(event.data.game)button.textContent='Firma fortsetzen';
-   }else if(event.data.game)start(event.data.game);
-   else start(newFounding(String(event.data.name),makeWorldSeed()));
-  }else if(event.data?.kind==='career-rate'&&g){careerHome.brief=event.data.brief;g.careerRate=event.data.brief.rate;if(pane==="director")render(true);
-  }else if(event.data?.kind==='career-close'){
-   speed=0;parent.postMessage({kind:'workshop-checkpoint',game:g,exit:true},'*');
-  }
- });
- parent.postMessage({kind:'workshop-ready'},'*');
-}

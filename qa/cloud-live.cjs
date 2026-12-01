@@ -1,3 +1,4 @@
+const nextWorkshopDay=require('./native-day.cjs');
 async function packaged(){const {bundleWorkshop}=await import('../scripts/bundle-workshop.mjs');return bundleWorkshop(fs.readFileSync('game/index.html','utf8'),'game/werkstatt')}
 const assert=require("node:assert/strict"),fs=require("node:fs"),http=require("node:http"),crypto=require("node:crypto");
 const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
@@ -27,17 +28,17 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const layout=async p=>{const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<43).map(e=>e.id)}));assert.ok(m.scroll<=m.w+1,name+" overflow "+JSON.stringify(m));assert.equal(m.small.length,0,name+" touch target "+JSON.stringify(m))};
  const status=async(p,phrase)=>p.waitForFunction(t=>document.querySelector("#cloudstatus").textContent.includes(t),phrase,{timeout:20000});
  const signIn=async(p,fixture)=>{await p.locator("#cloudemail").fill(fixture.email);await p.locator("#cloudpassword").fill(fixture.password);await p.locator("#cloudlogin").click();await status(p,"Angemeldet.");await p.locator("#cloudcontrols").waitFor({state:"visible"})};
- const revision=async p=>p.evaluate(()=>cloudRevision);
+ const revision=async p=>p.evaluate(()=>Number(document.querySelector("#cloudrev").textContent.match(/\d+/)?.[0]||0));
  console.log("CHECK "+name+" live sign-in");
  await open(page);await layout(page);
  if(name==="Desktop"){await page.locator("#cloudemail").fill(fixtures[0].email);await page.locator("#cloudpassword").fill("intentionally-wrong-qa-password");await page.locator("#cloudlogin").click();await status(page,"fehlgeschlagen");console.log("PASS live wrong password rejected")}
  await signIn(page,fixtures[0]);await layout(page);
  let rev=await revision(page);assert.ok(Number.isInteger(rev));
  if(rev>0)page.once("dialog",d=>d.accept());await page.locator("#cloudsave").click();await status(page,"gespeichert");assert.equal(await revision(page),rev+1);rev++;
- await page.locator("#cloudauto").check();await page.locator("#navfactory").click();await page.locator("#next").click();await page.waitForFunction(n=>cloudRevision===n,rev+1,{timeout:20000});rev++;
- const second=await browser.newContext(opts),p2=await second.newPage();await open(p2);await signIn(p2,fixtures[0]);p2.once("dialog",d=>d.accept());await p2.locator("#cloudload").click();await status(p2,"geladen");assert.match(await p2.locator("#day").innerText(),/Tag 2/);
- await p2.locator("#navfactory").click();await p2.locator("#next").click();await p2.locator("#navsaves").click();await p2.locator("#cloudsave").click();await status(p2,"gespeichert");assert.equal(await revision(p2),rev+1);
- await page.locator("#next").click();await status(page,"Konflikt");await page.locator("#navsaves").click();assert.equal(await page.locator("#cloudauto").isChecked(),false);
+ await page.locator("#cloudauto").check();await nextWorkshopDay(page);await page.waitForFunction(n=>Number(document.querySelector("#cloudrev").textContent.match(/\d+/)?.[0])===n,rev+1,{timeout:20000});rev++;
+ const second=await browser.newContext(opts),p2=await second.newPage();await open(p2);await signIn(p2,fixtures[0]);p2.once("dialog",d=>d.accept());await p2.locator("#cloudload").click();await status(p2,"geladen");assert.match(await p2.locator("#account-day").innerText(),/Tag 2/);
+ await nextWorkshopDay(p2);await p2.locator("#navsaves").click();await p2.locator("#cloudsave").click();await status(p2,"gespeichert");assert.equal(await revision(p2),rev+1);
+ await nextWorkshopDay(page);await status(page,"Konflikt");await page.locator("#navsaves").click();assert.equal(await page.locator("#cloudauto").isChecked(),false);
  await page.locator("#cloudlogout").click();await page.locator("#cloudauthfields").waitFor({state:"visible"});assert.equal(await page.locator("#cloudpassword").inputValue(),"");
  await signIn(page,fixtures[1]);assert.equal(await revision(page),0);assert.match(await page.locator("#cloudrev").innerText(),/Noch kein/);
  const auth=await page.evaluate(()=>cloud.session.access_token);const foreign=await api("/rest/v1/game_saves?user_id=eq."+fixtures[0].id+"&select=state",{headers:{Authorization:"Bearer "+auth}});assert.equal(foreign.status,200);assert.deepEqual(await foreign.json(),[]);

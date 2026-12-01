@@ -21,9 +21,9 @@
       <div class="clock"><div id="shift"></div><small id="business-date"></small></div>
       <div class="speed" role="group" aria-label="Spieltempo"><button data-act="speed" data-key="0" aria-label="Pause">Ⅱ</button><button data-act="speed" data-key="1">1×</button><button data-act="speed" data-key="3">3×</button><button data-act="speed" data-key="6">6×</button></div>
       <div class="dispatch-mode" role="group" aria-label="Produktionssteuerung"><button type="button" data-act="dispatch-mode" data-key="manual" title="Figuren auswählen und Arbeitsschritte selbst zuteilen">Manuell</button><button type="button" data-act="dispatch-mode" data-key="auto" title="Das Personal koordiniert und übernimmt die Arbeit">Automatik</button></div>
-      <button type="button" class="career-only" data-act="career-dividend">1.000 € an Zentrale</button><button type="button" class="subtle save-top" data-act="save">Speichern</button>
+      <button type="button" class="subtle save-top" data-act="save">Speichern</button>
     </div>
-    <button type="button" class="subtle theme" id="theme" data-act="theme" aria-pressed="true">Dunkelmodus</button>
+    <button id="navsaves" type="button">Profil</button><button type="button" class="subtle theme" id="theme" data-act="theme" aria-pressed="true">Dunkelmodus</button>
   </header>
 
   <main id="title-view" class="title-view">
@@ -39,7 +39,7 @@
       <div class="menu-actions" aria-label="Hauptmenü">
         <button type="button" class="primary" data-act="new">Neues Spiel starten</button>
         <button type="button" data-act="load">Spiel laden</button>
-        <button type="button" class="career-only" data-act="management" data-key="ceo">Geschäftsführung</button><button type="button" data-act="credits">Credits</button>
+        <button type="button" data-act="credits">Credits</button>
         <button type="button" data-act="exit">Spiel verlassen</button>
       </div>
     </div>
@@ -68,10 +68,10 @@
         </div>
       </header>
         <nav class="tabs main-tabs" aria-label="Hauptbereiche">
-          <button data-act="tab" data-key="hall">Werkhalle</button><button data-act="tab" data-key="desk">Aufträge</button><button data-act="tab" data-key="layout">Grundriss</button><button class="career-only" data-act="tab" data-key="director">Betriebsleitung</button><button data-act="tab" data-key="studio">Vorstufenstudio</button><button data-act="detail-nav" id="detail-toggle" aria-controls="detail-nav" aria-expanded="false">Verwaltung ▾</button>
+          <button data-act="tab" data-key="hall">Werkhalle</button><button data-act="tab" data-key="desk">Aufträge</button><button data-act="tab" data-key="layout">Grundriss</button><button data-act="tab" data-key="director">Betriebsleitung</button><button data-act="tab" data-key="studio">Vorstufenstudio</button><button data-act="detail-nav" id="detail-toggle" aria-controls="detail-nav" aria-expanded="false">Verwaltung ▾</button>
         </nav>
         <nav class="tabs detail-nav" id="detail-nav" aria-label="Betriebsbereiche" hidden>
-          <button class="career-only" data-act="management" data-key="skills">Skill-Manager</button><button class="career-only" data-act="management" data-key="trophies">Trophäen</button><button class="career-only" data-act="management" data-key="business">Unternehmen</button><button class="career-only" data-act="management" data-key="ceo">Geschäftsführung</button><button class="career-only" data-act="management" data-key="saves">Profil & Cloud</button><button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
+          <button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
         </nav>
         <section id="shift-recap" class="card shift-recap" aria-label="Rückkehr zur Schicht" hidden></section>
         <section id="desk-pane"></section>
@@ -90,8 +90,10 @@
   </main>
 
   <main id="exit-view" class="exit-view" hidden><div class="card exit-card"><h1>Spiel beendet</h1><p>Du kannst diesen Browser-Tab jetzt schließen.</p><button type="button" class="primary" data-act="menu">Zum Hauptmenü</button></div></main>
-  <dialog id="dialog"><div id="dialog-content"></div></dialog>
+  <dialog id="accounts"><div class="section-title"><h2>Profil &amp; Spielstand</h2><button id="account-close" type="button">Schließen</button></div><p id="activeprofile"></p><p id="account-day"></p><label>Verwaltungssprache<select id="account-language"><option value="de">Deutsch</option><option value="en">English</option></select></label><div class="bar" id="savetitle"></div><div class="pad"><div class="profilecard"><h3 id="profiletitle"></h3><p id="profileintro"></p><form class="profileform" id="profileform"><label><span id="usernamelabel"></span><input id="username" maxlength="24" autocomplete="off" required></label><button id="createprofile" type="submit"></button></form><div class="profileform"><label><span id="existinglabel"></span><select id="profileselect"></select></label><button id="switchprofile"></button></div><p id="profilestatus" class="statusmsg" role="status"></p></div><section class="cloudcard" aria-labelledby="cloudtitle"><h3 id="cloudtitle"></h3><p id="cloudintro"></p><div id="cloudauthfields" hidden><div class="cloudfields"><label id="cloudnamefield"><span id="cloudnamelabel"></span><input id="cloudname" autocomplete="nickname" maxlength="24"></label><label><span id="cloudemaillabel"></span><input id="cloudemail" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254"></label><label><span id="cloudpasslabel"></span><input id="cloudpassword" type="password" autocomplete="current-password" maxlength="128"></label></div><div class="savegrid"><button id="cloudlogin"></button><button id="cloudregister"></button><button id="cloudrecover"></button></div><div id="invitepanel" hidden><div class="cloudfields"><label id="invitefield"><span id="invitelabel"></span><input id="invitecode" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="64"></label><label id="recoveryfield" hidden><span id="recoverylabel"></span><input id="recoverycode" type="password" autocomplete="off" maxlength="64"></label></div><p id="recoverywarning"></p><input id="newrecovery" readonly autocomplete="off" aria-label="Recovery code"><label class="cloudcheck"><input id="recoveryconfirmed" type="checkbox"><span id="recoveryconfirmtext"></span></label><div class="savegrid"><button id="invitesubmit"></button><button id="invitecancel"></button></div></div></div><div id="cloudcontrols" hidden><p id="cloudwho"></p><p id="cloudrev"></p><div class="savegrid"><button id="cloudload"></button><button id="cloudsave"></button><button id="cloudlogout"></button></div><label class="cloudcheck"><input id="cloudauto" type="checkbox"><span id="cloudautolabel"></span></label></div><p id="cloudstatus" class="statusmsg" role="status"></p></section><label id="zip-slots" hidden>Frühere lokale ZIP-Spielstände<select id="zip-select"></select><button id="zip-load" type="button">Spielstand übernehmen</button></label><p id="saveintro"></p><div class="savegrid"><button id="manualsave"></button><button id="exportsave"></button><button id="importsave"></button><button id="loadslot"></button></div><input id="savefile" type="file" accept=".json,application/json" hidden><p id="savestatus" class="statusmsg" role="status"></p><p id="slotstatus" class="muted"></p></div><button id="new-career" type="button">Neue Firma in diesem Profil</button><button id="logout" type="button">Spiel sperren</button></dialog>
+<dialog id="dialog"><div id="dialog-content"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script src="vendor/purify.js"></script>
 <script src="src/model.js"></script>
 <script src="src/studio.js"></script>
 <script src="src/orders.js"></script>
@@ -100,5 +102,6 @@
 <script src="src/desk.js"></script>
 <script src="src/plan-ui.js"></script>
 <script src="src/play.js"></script>
+<script src="src/career.js"></script>
 </body>
 </html>

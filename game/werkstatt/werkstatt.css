@@ -453,3 +453,12 @@ body:has(#play-view:not([hidden])) .mast { position:sticky; top:0; z-index:5; }
 
 html:not([data-career]) .career-only{display:none}
 @media(max-width:740px){html[data-career] .game-head{flex-wrap:wrap}}
+
+#accounts {width:min(640px,95vw);max-height:88dvh;overflow:auto}
+#accounts .pad,#accounts .profilecard,#accounts .cloudcard,#accounts .cloudfields,#accounts label {display:grid;gap:.45rem}
+#accounts .pad {gap:1rem}
+#accounts .profileform,#accounts .savegrid {display:flex;align-items:end;gap:.5rem;flex-wrap:wrap}
+#accounts input,#accounts select {max-width:100%;min-width:0}
+#accounts button,#accounts select,#accounts input:not([type=checkbox]) {min-height:44px}
+#accounts .statusmsg {color:var(--muted)}
+.mast button {min-height:44px}

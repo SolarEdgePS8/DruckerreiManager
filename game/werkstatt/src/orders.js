@@ -279,7 +279,7 @@ function newOrder(g,site,id,percent=100,custom=null) {
   const market=competition(g,site,spec.p);
   const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19);
   if(Math.round(spec.budget*percent/100)>ceiling) return null;
-  const price=offerPrice(spec,percent);
+  const price=Math.round(offerPrice(spec,percent)*(typeof Career==="undefined"?1:Career.salesFactor()));
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}
   const job={ id:g.shop.next++, spec:id, price, day:g.t, due:g.t+HOUR*spec.hours, phase:'preflight', task:null,
     press:null, mode:'standard', costs:{}, plan:0, quality:null, scrap:0, printLoss:0, impressions:0, printed:0, failed:0, parts:0, note:'', archive:[] };
@@ -424,7 +424,7 @@ function schedule(g,job,key,minutes,site,fasterRole=null) {
   const worker=fasterRole&&job.staffManaged?availableWorker(g,site,fasterRole):null;
   const rate=worker?(.42+learnedSkill(worker,fasterRole)*.185)*available(g,worker):fasterRole?crewRates(g,site)[fasterRole]:0;
   const factor=1+Math.min(1.4,rate*.23);
-  const run=Math.max(.7,minutes*studioFactor(site,key,g.t)/(g.careerRate||1)*HOUR/60/factor);
+  const run=Math.max(.7,minutes/(1+.15*((site.presses.find(p=>p.id===job.press)?.careerLevel||1)-1))*studioFactor(site,key,g.t)/(g.careerRate||1)*HOUR/60/factor);
   const trip=typeof orderTravel==='function'?orderTravel(site,job,key):{meters:0,minutes:0,next:job.where};
   job.task={key,start:g.t,end:g.t+run+trip.minutes*HOUR/60,work:run,trip,founder:Boolean(g.founderSchedule&&jobWorkRole(job,key))};
   if(fasterRole) {

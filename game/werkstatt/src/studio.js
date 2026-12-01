@@ -86,10 +86,13 @@ function renderStudio(site){
 }
 
 function renderDirector(){
- const d=careerHome?.brief;if(!d)return '';
+ const d=Career.brief();if(!d)return '';
  const card=(title,body)=>'<article class="card stack"><h3>'+title+'</h3>'+body+'</article>';
  const choices=d.actions.map(a=>button('director-ceo',a.key,a.label+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled})).join('');
  const skills=d.skills.map(a=>'<div class="stack">'+button('director-skill',a.key,safe(a.label)+(a.owned?' ✓':' · '+a.cost+' SP'),{disabled:!a.enabled})+'<small>'+safe(a.effect)+'</small></div>').join('');
  const trophies=d.trophies.map(a=>'<p><strong>'+(a.earned?'✓ ':'')+safe(a.label)+'</strong> · '+safe(a.goal)+'</p>').join('');
- return '<div class="stack">'+card('Geschäftsführung','<div class="stats">'+stat('Firmenkasse',money(d.cash))+stat('Vertrauen Betriebsrat',d.trust+'/100')+stat('Vertrauen Beirat',d.board+'/100')+stat('Produktionstempo',Math.round(d.rate*100)+' %')+'</div><div class="inline">'+choices+'</div>')+card('Fähigkeiten · '+d.points+' freie Punkte','<div class="cards">'+skills+'</div>')+card('Trophäen',trophies)+'</div>';
+ const metrics=card('Betriebsrat und Beirat','<div class="stats">'+d.metrics.map(([label,value])=>stat(label,value)).join('')+'</div><p>'+safe(d.crisis)+'</p>');
+ const investments=card('Unternehmen','<div class="inline">'+d.business.map(a=>button('director-biz',a.key,a.label,{disabled:!a.enabled})).join('')+'</div>');
+ const journal=card('Chronik',d.events.map(e=>'<p>Tag '+e.day+' · '+safe(e.de)+'</p>').join('')||'<p>Noch keine Entscheidungen.</p>');
+ return '<div class="stack">'+metrics+investments+journal+card('Geschäftsführung','<div class="stats">'+stat('Firmenkasse',money(d.cash))+stat('Vertrauen Betriebsrat',d.trust+'/100')+stat('Vertrauen Beirat',d.board+'/100')+stat('Produktionstempo',Math.round(d.rate*100)+' %')+'</div><div class="inline">'+choices+'</div>')+card('Fähigkeiten · '+d.points+' freie Punkte','<div class="cards">'+skills+'</div>')+card('Trophäen',trophies)+'</div>';
 }

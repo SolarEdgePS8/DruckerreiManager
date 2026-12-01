@@ -1,20 +1,13 @@
-# Druckerei Simulator · Vorstufe und Betriebsleitung
+# Druckerei Simulator
 
-Nach der Passwortfreigabe erscheint der Originalstart des Simulators. Die Gründung führt vom Firmennamen über die Mietobjekte direkt in die Werkhalle. Vorhandene Firmen werden im aktiven Profil fortgesetzt. Über Betriebsleitung sind Betriebsrat, Beirat, Fähigkeiten und Trophäen während der Produktion erreichbar. Die Zentrale enthält die ausführliche Karriereverwaltung.
+Der Einstieg ist das Spiel aus der ZIP. Gründung, Werkhalle, Aufträge, Lager, Personal, Zeitsteuerung und Buchhaltung laufen im selben Dokument. Die Betriebsleitung bucht ihre Entscheidungen direkt auf das Firmenkonto. Der Menüpunkt Profil öffnet Sicherungen, Import, Export und die bestehende Cloud-Anmeldung.
 
-Das Vorstufenstudio bietet neun zeitgebundene Projekte in Druckvorstufe, Esko-Workflow-Automation und Azure-Cloudbetrieb. Zwei alternative Verfahren pro Projekt unterscheiden sich in Kosten und Laufzeit. Drei Ausbildungsstufen je Fachgebiet verkürzen passende Schritte echter Produktionsaufträge. Drei Betriebsereignisse erfordern eine Entscheidung vor Fristablauf. Schulungen, Honorare, Terminabzüge, XP und Trophäen werden mit dem Firmenprofil gespeichert. Alle Fälle sind fiktiv, Cloudbetrieb und Automatisierung werden im Spiel simuliert.
+Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsrat, Audits, Investoren, Karriere und Profile. Die Betriebsleitung erhält Umsatz, Lieferungen, Personaldaten und Zeit aus der Werkstattsimulation. Der Build bündelt HTML, CSS, Originalbilder und die Module vor der Verschlüsselung in einer statischen Datei.
 
-## 3D-Werkhalle in der Karriere
+## Bestehende Spielstände
 
-Über **3D-Werkhalle** gründest du aus deinem aktiven Profil eine Niederlassung. Bei der ersten Anmietung fließen 10.000 € aus der Zentrale in das Werk. Von diesem Budget bezahlst du Kaution, Personal, Material und Maschinen. Freie Mittel kannst du in Schritten zu 1.000 € an die Zentrale auszahlen. Bezahlte Werkaufträge zählen für Erfahrung, Ruf und Lieferziele. Mit jeder simulierten Werkstunde läuft auch die Zentrale eine Stunde weiter. Im Management pausiert die Werkhalle.
+Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral- und Werkguthaben sowie die Kredite zusammengeführt. Laufende Demo-Aufträge gehen mit Restmenge, Termin und vereinbartem Preis in die Auftragsliste. Druckmaschinen, Ausbaustufen, Personal, Fähigkeiten und Trophäen werden übernommen. Die Kennzeichnung im gespeicherten Stand verhindert eine zweite Gutschrift. Lokale Speicherplätze des eigenständigen ZIP-Spiels sind im Profildialog auswählbar.
 
-Das Profil speichert die komplette Werkhalle mit der Karriere, auch beim Export oder beim bestehenden Cloud-Abgleich. Die Werkstattoberfläche ist deutsch. Die Hauptkarriere bietet Deutsch und Englisch.
-
-Die Module und Grafiken unter `game/werkstatt/` sind Teil der verschlüsselten Einzeldatei. `scripts/configure-cloud.mjs` bündelt sie vor der Veröffentlichung. `node game/werkstatt/tests/model.cjs` prüft die Wirtschaftssimulation. Die Abnahme in `qa/responsive.cjs` prüft die Integration auch nach dem Entschlüsseln.
-
-# DruckereiManager
-
-Browserbasierte Druckerei-Wirtschaftssimulation mit Produktionsplanung, Maschinenmanagement und Unternehmensentwicklung.
 
 ## Alpha 0.7.0 — CEO & Industrial Management
 
