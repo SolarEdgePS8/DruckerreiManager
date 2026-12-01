@@ -8,14 +8,17 @@ create table if not exists public.game_saves (
 alter table public.game_saves enable row level security;
 revoke all on public.game_saves from public, anon, authenticated;
 grant select on public.game_saves to authenticated;
-create policy "own save read" on public.game_saves for select to authenticated using ((select auth.uid()) = user_id);
-create or replace function public.game_save_write(p_state jsonb, p_expected_revision bigint)
+create policy "own save read" on public.game_saves for select to authenticated using ((select auth.uid()) = user_id and not coalesce(((select auth.jwt())->>'is_anonymous')::boolean,false));
+create schema game_private;
+revoke all on schema game_private from public, anon, authenticated;
+grant usage on schema game_private to authenticated;
+create or replace function game_private.game_save_write(p_state jsonb, p_expected_revision bigint)
 returns table(revision bigint, updated_at timestamptz)
 language plpgsql security definer set search_path = ''
 as $$
 declare uid uuid := auth.uid();
 begin
-  if uid is null then raise exception 'authentication required' using errcode = '42501'; end if;
+  if uid is null or coalesce((auth.jwt()->>'is_anonymous')::boolean,false) then raise exception 'authentication required' using errcode = '42501'; end if;
   if p_expected_revision is null or p_expected_revision < 0 then raise exception 'invalid revision' using errcode = '22023'; end if;
   if p_expected_revision = 0 then
     return query insert into public.game_saves as g(user_id,state,revision) values(uid,p_state,1)
@@ -26,6 +29,12 @@ begin
   end if;
 end;
 $$;
+revoke all on function game_private.game_save_write(jsonb,bigint) from public, anon, authenticated;
+grant execute on function game_private.game_save_write(jsonb,bigint) to authenticated;
+create or replace function public.game_save_write(p_state jsonb, p_expected_revision bigint)
+returns table(revision bigint, updated_at timestamptz)
+language sql security invoker set search_path = ''
+as $ select * from game_private.game_save_write(p_state,p_expected_revision) $;
 revoke all on function public.game_save_write(jsonb,bigint) from public, anon, authenticated;
 grant execute on function public.game_save_write(jsonb,bigint) to authenticated;
 commit;
