@@ -1,0 +1,36 @@
+# Invitation account administration
+
+Project: https://supabase.com/dashboard/project/rdfitbfkwzohhpybafsf
+Free plan; no SMTP or external billing required. Keep within the free service quotas.
+
+## Issue a single-use invitation
+
+Run this statement in the project's SQL editor as the owner. It returns one random code valid for 7 days; send it privately to one player. Do not copy it into GitHub, screenshots, public channels or logs.
+
+```sql
+with generated as materialized (
+  select encode(extensions.gen_random_bytes(32),'hex') as code
+), saved as (
+  insert into game_private.invites(code_hash,expires_at)
+  select encode(extensions.digest(code,'sha256'),'hex'),now()+interval '7 days'
+  from generated returning code_hash,expires_at
+)
+select generated.code as invitation_code,saved.expires_at
+from generated cross join saved;
+```
+
+A used code cannot create another account. To revoke an unused invitation, identify its hash and expire that exact row. Do not remove other invitations.
+
+## Player flow
+
+Open the password-protected game, select Spielstand, then Konto erstellen. Enter a chosen username, an individual password of at least 12 characters, the invitation, and save the generated recovery code privately. Confirm that the code has been saved. Sign in, then save or load the Cloud game. The existing website password remains unchanged and is independent of the account password.
+
+The user can choose Passwort vergessen to reset the password with the old recovery code and a new code. Keep both codes if the operation is not confirmed. No real email is required: the server assigns a random internal alias. Do not send email to those aliases. Legacy email accounts still sign in but are not covered by this recovery flow.
+
+## Operator recovery
+
+If a player loses their recovery code, do not reset based solely on a claimed username. Verify identity independently. Use Supabase Auth administrator controls to reset the correct account (mapping in game_private.player_accounts). A new recovery hash must be assigned only to that verified account. Never expose a service-role key. Removing an Auth account cascades to its save and username mapping; obtain explicit authorization before deleting real players.
+
+## Release / acceptance
+
+The four-device invite-live suite must pass against the actual Supabase project before release. It uses short-lived synthetic invitations and random test credentials. Remove its exact test accounts and invitations after completion. The existing encrypted release gate and live smoke tests remain mandatory. SMTP-based public registration remains disabled.
