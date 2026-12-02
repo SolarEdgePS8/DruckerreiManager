@@ -1,6 +1,6 @@
 # Phase 1A — vollständige Testregistrierung (02.12.2026)
 
-Ziel: keine stillschweigend übergangenen Testdateien. `scripts/test-registry.mjs` ist die führende Klassifizierung aller `tests/*.mjs`. 23 Standardtests (inkl. Registry-Selbsttest), ein wirtschaftlicher Matrix-Test mit weiterhin 13 Jobs, ein VM-Helper. Neue Testdateien müssen im selben PR klassifiziert werden. Fehlende, doppelte oder veraltete Einträge stoppen die CI.
+Ziel: keine stillschweigend übergangenen Testdateien. `scripts/test-registry.mjs` ist die führende Klassifizierung aller `tests/*.mjs`. 24 Standardtests (inkl. Registry-Selbsttest), ein wirtschaftlicher Matrix-Test mit weiterhin 13 Jobs, ein VM-Helper. Neue Testdateien müssen im selben PR klassifiziert werden. Fehlende, doppelte oder veraltete Einträge stoppen die CI.
 
 - `node scripts/run-tests.mjs --check`: Inventar gegen Dateisystem prüfen.
 - `node scripts/run-tests.mjs --list`: Klassifizierung ausgeben.

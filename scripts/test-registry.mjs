@@ -1,6 +1,7 @@
 // CORE test inventory. All top-level tests/*.mjs must be classified exactly once.
 export const REGISTRY=Object.freeze({
  standard:Object.freeze([
+  "build-output.mjs",
   "career-economy.mjs",
   "career-goals.mjs",
   "ceo.mjs",

@@ -110,11 +110,11 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          cp game/index.html "$RUNNER_TEMP/cloud-source.html"
-          node scripts/configure-cloud.mjs game/index.html
+          node scripts/configure-cloud.mjs
+          git diff --exit-code -- game/index.html game/werkstatt/index.html
 
       - name: Encrypt single HTML bundle
-        working-directory: game
+        working-directory: dist
         env:
           STATICRYPT_PASSWORD: ${{ secrets.GAME_PASSWORD }}
         shell: bash
@@ -201,20 +201,12 @@ jobs:
       - name: Cloud UI regression on desktop and mobile
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
-        run: |
-          cp game/index.html "$RUNNER_TEMP/configured-game.html"
-          cp "$RUNNER_TEMP/cloud-source.html" game/index.html
-          node qa/cloud-browser.cjs
-          cp "$RUNNER_TEMP/configured-game.html" game/index.html
+        run: node qa/cloud-browser.cjs
 
       - name: Require full area navigation and scroll acceptance before publishing
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
-        run: |
-          cp game/index.html "$RUNNER_TEMP/configured-ui-game.html"
-          cp "$RUNNER_TEMP/cloud-source.html" game/index.html
-          node qa/mobile-touch.cjs
-          cp "$RUNNER_TEMP/configured-ui-game.html" game/index.html
+        run: node qa/mobile-touch.cjs
 
       - name: Upload private UI screenshots
         if: always()
