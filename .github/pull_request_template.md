@@ -12,6 +12,6 @@
 - [ ] Keine Secrets, echten Spielerdaten, Zusatzkosten oder unverschlüsselte öffentliche Quellen.
 - [ ] Relevante Tests geprüft; vollständige Release-CI läuft zwingend auf dem endgültigen main.
 - [ ] Kritische Änderungen mit Owner abgestimmt.
-- [ ] LIVE erst nach erfolgreichem Publish und Live-Smoke derselben Version.
+- [ ] LIVE erst nach erfolgreichem Publish einschließlich integriertem Live-Smoke derselben Version.
 
 Keine verpflichtende zweite Person. Reviews empfohlen; Owner kann direkt per Chat integrieren.

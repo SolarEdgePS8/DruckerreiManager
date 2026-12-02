@@ -6,6 +6,6 @@
 4. Merge mit exakt geprüftem Head und aktuellem main. Standardmäßig PR-CI vor Merge; nach ausdrücklichem Owner-Auftrag darf die vollständige Abnahme auf dem integrierten main erfolgen. Keine Testabschwächung zur Umgehung von Fehlern. Kein Merge bei ungelösten Konflikten.
 5. Ein einziger Release-Workflow prüft den endgültigen main-Commit, baut und verschlüsselt, testet Browser und Saves, prüft aktuelle main-Spitze, publiziert und verifiziert Pages. Kein Public-Push bei technischen Fehlern. Nur verschlüsselte Ausgabe; keine Secrets, echten Nutzerdaten oder Quellcode im öffentlichen Repository.
 6. Start automatisch bei main-Push. Ersatzweg: Run workflow auf main oder authentifizierter Owner-Kommentar auf einem PR: /publish <aktueller vollständiger main-SHA>. Alte SHA werden abgelehnt. Nur der Owner darf per Kommentar auslösen.
-7. LIVE erst melden, wenn Publish- und Live-Smoke-Workflow für dieselbe Quellversion erfolgreich sind. Bei Fehler genaue Ursache, Teststatus und Rückweg dokumentieren. Keine realen Spielstände verändern, keine zusätzlichen Kosten.
+7. LIVE erst melden, wenn der Publish-Workflow einschließlich seiner integrierten Live-Smoke-Schritte erfolgreich ist. Bei Fehler genaue Ursache, Teststatus und Rückweg dokumentieren. Keine realen Spielstände verändern, keine zusätzlichen Kosten.
 
 Diese Regeln ersetzen die früheren verpflichtenden Mehrpersonen- und historischen PR-Freigabegates. GitHub-Rechte bleiben separat; Dokumentation ist kein nativer Branch-Schutz.
