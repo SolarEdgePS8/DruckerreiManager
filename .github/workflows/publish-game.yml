@@ -8,7 +8,7 @@ on:
       - 'game/**'
       - 'scripts/**'
       - 'tests/**'
-      - 'qa/responsive.cjs'
+      - 'qa/**'
       - '.github/workflows/publish-game.yml'
 
 permissions:
@@ -22,12 +22,22 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Checkout private source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+
+      - name: Validate release credentials are configured
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$GAME_PASSWORD" ]] || { echo "::error::GAME_PASSWORD is missing"; exit 1; }
+          [[ -n "$DEPLOY_TOKEN" ]] || { echo "::error::DEPLOY_TOKEN is missing"; exit 1; }
 
       - name: Run 16 game smoke checks
         run: node tests/smoke.mjs
@@ -149,8 +159,17 @@ jobs:
           cp "$RUNNER_TEMP/encrypted-game/index.html" index.html
           touch .nojekyll
           git add -- index.html .nojekyll
+          test "$(git ls-files | LC_ALL=C sort)" = "$(printf '%s\n' .nojekyll index.html)" || { echo "::error::Unexpected tracked files in public repository"; exit 1; }
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
           git push origin HEAD:main
+
+      - name: Verify the exact encrypted release is actually served by Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUBLIC_COMMIT=$(git -C public-site rev-parse HEAD)
+          node scripts/verify-pages.mjs "$RUNNER_TEMP/encrypted-game/index.html" "$PUBLIC_COMMIT"
+          printf '### Verified Pages release\n- Source: `%s`\n- Public commit: `%s`\n' "$GITHUB_SHA" "$PUBLIC_COMMIT" >> "$GITHUB_STEP_SUMMARY"
