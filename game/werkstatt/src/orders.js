@@ -452,11 +452,13 @@ function orderAvailable(g,site) {
   const open=g.worldSeed===undefined?ORDER_SPECS:rollingOffers(g,site);
   const claimed=new Set(g.sites.flatMap(branch=>(branch.shop?.jobs??[]).map(job=>job.spec)));
   const tender=livingTender(g,site);
-  return [...repeat,...(tender?[tender]:[]),...worldForeignOffers(g,site),...open].filter(spec=>spec.publicOffer?!claimed.has(spec.id):
+  return [...repeat,...(tender?[tender]:[]),...worldForeignOffers(g,site),...open].filter(spec=>typeof Career==='undefined'||!Career.disasterCustomerBlocked(site,spec.client)).filter(spec=>spec.publicOffer?!claimed.has(spec.id):
     !site.shop.jobs.some(job=>job.spec===spec.id&&!['paid','cancelled'].includes(job.phase)));
 }
 function partnerPrice(g,site,spec) {
-  return moneyRound((22+spec.budget*.49)*REGIONS[site.id].quote*(site.shop.reputation>=105?.95:1)*(typeof Career!=='undefined'?Career.advancedFactor('partner'):1));
+  const modern=spec.pricingVersion===2||(spec.publicOffer&&!Object.hasOwn(g.shop.templates??{},spec.id));
+  const share=modern?.60+Math.min(.16,spec.budget/8000):.49;
+  return moneyRound((22+spec.budget*share)*REGIONS[site.id].quote*(site.shop.reputation>=105?.95:1)*(typeof Career!=='undefined'?Career.advancedFactor('partner'):1));
 }
 const partnerDeposit=price=>moneyRound(price*.65);
 const dispatchFee=spec=>spec.pay?9:5;
@@ -475,12 +477,14 @@ function offerPrice(spec,percent=100) {
   return Math.round(spec.budget*percent*priceLevel/100);
 }
 function newOrder(g,site,id,percent=100,custom=null) {
-  const spec=custom??orderAvailable(g,site).find(option=>option.id===id);
-  if(!spec) return null;
+  let spec=custom??orderAvailable(g,site).find(option=>option.id===id);
+  if(!spec||(typeof Career!=='undefined'&&Career.disasterCustomerBlocked(site,spec.client))) return null;
+  if(spec.publicOffer&&!Object.hasOwn(g.shop.templates??{},spec.id))spec={...spec,pricingVersion:2};
   const market=competition(g,site,spec.p);
   const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0))*livingPrice(g,site);
   if(![90,95,100,105,110].includes(percent)||!Number.isFinite(ceiling)||Math.round(spec.budget*percent/100)>ceiling) return null;
-  const price=Math.round(offerPrice(spec,percent)*(typeof Career==="undefined"?1:Career.salesFactor()));
+  const sales=typeof Career==="undefined"?1:Career.salesFactor();
+  const price=Math.round(offerPrice(spec,percent)*(spec.pricingVersion===2?Math.min(1.20,sales):sales)*(typeof Career==="undefined"?1:Career.disasterFactor("sales",site)));
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}
   const job={ id:g.shop.next++, spec:id, price, day:g.t, due:g.t+HOUR*spec.hours, phase:'preflight', task:null,
     press:null, mode:'standard', costs:{}, plan:0, quality:null, scrap:0, printLoss:0, impressions:0, printed:0, failed:0, parts:0, note:'', archive:[] };
@@ -606,7 +610,7 @@ function supplierQuote(g,site,sku,kind){
  const stock=STOCK[sku],terms=SUPPLIER_OPTIONS[kind];if(!stock||!terms)return null;
  const qty=stock.pack,cost=moneyRound(qty*stock.price*REGIONS[site.id].quote*marketPulse(g,site).materials*terms.factor);
  const actual=moneyRound(cost*(typeof Career!=='undefined'?Career.costFactor('supplies'):1));
- return {sku,kind,qty,cost,actual,due:g.t+terms.hours*HOUR*(typeof Career!=='undefined'?Career.advancedFactor('supplytime'):1)};
+ return {sku,kind,qty,cost,actual,due:g.t+terms.hours*HOUR*(typeof Career!=='undefined'?Career.advancedFactor('supplytime')*Career.disasterFactor('delivery',site):1)};
 }
 function orderSupplies(g,site,sku,kind){
  const q=supplierQuote(g,site,sku,kind);if(!q||pendingSupplies(site).length>=12)return false;
@@ -818,6 +822,7 @@ function orderMaterialNeeded(site,job) {
 }
 function orderAction(g,site,job,key) {
   if(!job||job.task||['paid','cancelled'].includes(job.phase)) return 'Für diesen Auftrag ist der Schritt gerade nicht möglich.';
+  const emergency=typeof Career==='undefined'?'':Career.disasterBlocked(site,key);if(emergency)return emergency;
   const spec=BY_ORDER[job.spec], press=getOrderPress(site,job), calc=estimate(site,job);
   const moneyFor=cost=>spendingRoom(g)>=cost;
   const hasBuffer=()=>orderBufferUsed(site,job)<orderBufferCapacity(site);
@@ -941,6 +946,7 @@ function orderAction(g,site,job,key) {
 
 function orderTaskBlock(g,site,job) {
   if(!job.task)return '';
+  const emergency=typeof Career==='undefined'?'':Career.disasterBlocked(site,job.task.key);if(emergency)return emergency;
   if(g.playerDispatch&&jobWorkRole(job,job.task.key)&&!job.task.dispatchedByPlayer)return 'Für diesen Arbeitsschritt eine Figur zuteilen.';
   if(['makeready','print'].includes(job.task.key)) {
     const press=getOrderPress(site,job);
@@ -1228,7 +1234,7 @@ function inspections(job,press) {
   const mode=job.mode==='rush'?1.55:job.mode==='careful'?.72:1;
   const wear=Math.min(100,job.runWear??press.wear);
   const noise=((job.id*13+job.failed*5)%9)*.075;
-  const quality=typeof Career!=='undefined'?Career.inspectionFactor():1;
+  const quality=typeof Career!=='undefined'?Career.inspectionFactor()*Career.disasterFactor('quality',site):1;
   const delta=moneyRound((1.45+wear*.035+noise)*mode*quality);
   const register=moneyRound((.074+wear*.00155+noise*.04)*mode*quality);
   if(foldNeedsCrease(job)) {
