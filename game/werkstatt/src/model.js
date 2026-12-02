@@ -149,7 +149,7 @@ const ACCOUNT = {
   revenue:'Marktumsatz', contract:'Großaufträge', supplies:'Material', energy:'Strom im Maschinenlauf', payroll:'Gehälter',
   fixed:'Miete und Standort', electricity:'Strom Grundlast', water:'Wasser und Abwasser', overhead:'Versicherung, Internet und Betrieb',
   tax:'Finanzamt', interest:'Zinsen', setup:'Rüstkosten', capex:'Investitionen', hiring:'Einstellungen',
-  freight:'Transporte', penalty:'Vertragsstrafen', equity:'Gründungskapital', loan:'Kreditaufnahme', repay:'Tilgung'
+  freight:'Transporte', penalty:'Vertragsstrafen', equity:'Gründungskapital', loan:'Kreditaufnahme', repay:'Tilgung', cardDraw:'Firmenkarte Finanzierung',cardRepay:'Firmenkarte Tilgung',cardInterest:'Firmenkarte Zinsen'
 };
 const moneyRound = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const count = entries => Object.values(entries).reduce((sum, value) => sum + value, 0);
@@ -162,17 +162,19 @@ function book(g, type, amount, site = null, at = g.t) {
   if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
   amount = moneyRound(amount);
   if (!amount) return;
+  const card=type==='supplies'&&amount<0&&typeof Career!=='undefined'?Career.cardFunding(-amount):0;
   g.cash = moneyRound(g.cash + amount);
   g.total[type] = moneyRound((g.total[type] || 0) + amount);
   g.ledger.unshift({ t:at, type, amount, site:site?.id ?? null });
   if (g.ledger.length > 140) g.ledger.pop();
-  if (!['equity','loan','repay'].includes(type)) {
+  if (!['equity','loan','repay','cardDraw','cardRepay'].includes(type)) {
     g.hourNet = moneyRound(g.hourNet + amount);
     if (site) {
       site.hourNet = moneyRound(site.hourNet + amount);
       site.total[type] = moneyRound((site.total[type] || 0) + amount);
     }
   }
+  if(card>0)book(g,'cardDraw',card,null,at);
 }
 
 function report(g, site, text) {
@@ -332,7 +334,7 @@ function operatingRates(site) {
 const siteFixed=site=>count(operatingRates(site));
 const totalFixed=g=>g.sites.reduce((sum,site)=>sum+siteFixed(site),0);
 const operatingResult=g=>moneyRound(Object.entries(g.total).reduce((sum,[key,value])=>
-  ['equity','loan','repay','tax','capex','shadowRevenue','sanctions'].includes(key)?sum:sum+value,0));
+  ['equity','loan','repay','cardDraw','cardRepay','tax','capex','shadowRevenue','sanctions'].includes(key)?sum:sum+value,0));
 function ensureFinance(g) {
   return g.finance??={payroll:{},taxBase:monthAt(g.t)<12?0:operatingResult(g),taxBills:[],lastPayroll:null};
 }
@@ -753,7 +755,7 @@ function buyRaw(g,site,material,quantity,rates,automatic=false) {
   if (!(material in MATERIALS)) return 0;
   const price = materialQuote(g,site,material,rates);
   const reserve = automatic ? siteFixed(site)+wageBill(site,g.t)+3 : 0;
-  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)-reserve+.000001)/price)));
+  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)-reserve+.000001)/price)));
   if (!qty) return 0;
   book(g,'supplies',-qty*price,site);
   site.raw[material] += qty;

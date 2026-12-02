@@ -596,7 +596,7 @@ function renderMoney(site) {
   const payday=monthPayment(g.t);
   const funding=moneyRound(payroll-g.cash);
   const revenue=(g.total.revenue||0)+(g.total.contract||0)+(g.total.orderRevenue||0)+(g.total.shadowRevenue||0);
-  const expenses=Object.keys(ACCOUNT).filter(key=>!['loan','repay','revenue','contract','orderRevenue','shadowRevenue'].includes(key));
+  const expenses=Object.keys(ACCOUNT).filter(key=>!['loan','repay','cardDraw','cardRepay','revenue','contract','orderRevenue','shadowRevenue'].includes(key));
   const receivables=g.sites.flatMap(branch=>branch.shop.jobs.filter(job=>job.phase==='invoice').map(job=>({branch,job}))).sort((a,b)=>a.job.invoice-b.job.invoice);
   const costs=expenses.reduce((s,key)=>s-(g.total[key]||0),0);
   const rows=g.ledger.slice(0,44).map(item=>'<tr><td>'+clock(item.t)+'</td><td>'+(item.site?REGIONS[item.site].name:'Unternehmen')+'</td><td>'+ACCOUNT[item.type]+'</td><td>'+signed(item.amount)+'</td></tr>').join('');
@@ -607,7 +607,7 @@ function renderMoney(site) {
     stat(safe(BY_ORDER[job.spec].client)+' · '+REGIONS[branch.id].name+' · '+clock(job.invoice),money(job.price-(job.partnerBalance??0)))+
     button('payment-wait',branch.id+'/'+job.id,'Bis Zahlung warten',{css:'small',disabled:!speed&&g.cash>=0})+
     button('factor-at',branch.id+'/'+job.id,'Vorfinanzieren',{css:'small subtle'})+'</div>').join('');
-  return '<div class="cards finance-overview"><article class="card stack"><h3>Kasse und Kredit</h3>'+stat('Kontostand',signed(g.cash))+
+  return industryPanels(Career.brief(),'finance')+'<div class="cards finance-overview"><article class="card stack"><h3>Kasse und Kredit</h3>'+stat('Kontostand',signed(g.cash))+
     stat('Überziehungslinie',money(overdraftLimit(g)))+stat('Für Ausgaben verfügbar',money(spendingRoom(g)))+stat('Offener Kredit',money(g.debt))+
     stat('Freier Kreditrahmen',money(Math.max(0,loanLimit(g)-g.debt)))+stat('Zinsen je Betriebsstunde',money(interest(g)))+
     '<div class="inline">'+button('borrow','',g.debt>=loanLimit(g)?'Kreditrahmen ausgeschöpft':money(Math.min(150,loanLimit(g)-g.debt))+' aufnehmen',{primary:true,disabled:g.debt>=loanLimit(g)})+
@@ -1041,7 +1041,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
-    case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
+    case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
     case 'studio-event': resolveStudioEvent(g,site);break;
     case 'studio-start': studioStart(g,site,Number(key));break;
     case 'studio-train': studioTrain(g,site,key);break;
