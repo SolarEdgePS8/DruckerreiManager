@@ -64,10 +64,8 @@
         </div>
         <div class="site-tools">
           <button type="button" class="cash-link" data-act="tab" data-key="money" aria-label="Kasse und Finanzen"><small>Kasse</small><span id="cash" class="money"></span></button>
-          <details class="site-figures">
-            <summary>Betriebsübersicht</summary>
-            <div class="site-figures-panel card"><div id="metrics" class="stats"></div><div id="site-summary"></div><small id="save-status"></small></div>
-          </details>
+          <button type="button" class="site-figures-toggle" id="site-figures-toggle" aria-expanded="false" aria-controls="site-figures-panel"><span class="overview-chevron" aria-hidden="true"></span><span>Betriebsübersicht</span></button>
+          <div class="site-figures-panel card" id="site-figures-panel" role="region" aria-labelledby="site-figures-toggle" hidden><div id="metrics" class="stats"></div><div id="site-summary"></div><small id="save-status"></small></div>
         </div>
       </header>
         <nav class="tabs main-tabs" aria-label="Hauptbereiche">

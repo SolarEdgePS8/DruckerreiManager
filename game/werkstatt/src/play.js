@@ -209,6 +209,7 @@ function offline(seconds) {
     completed:g.sites.reduce((sum,site)=>sum+(site.shop.completed??0),0)-completed,highlight};
 }
 function showScreen(value) {
+  setSiteFigures(false);
   viewMode=value;
   el('title-view').hidden=viewMode!=='menu';
   el('found-view').hidden=viewMode!=='found';
@@ -843,6 +844,7 @@ function scrollToJourney(){
 }
 function switchPane(key,historyMove=false) {
   if(!Object.hasOwn(journeyNames,key))return;
+  if(key!==pane)setSiteFigures(false);
   if(!historyMove){journeyScrollToken++;journeyPointerScroll=null;}
   if(!historyMove){
     if(journeyOwner!==g||journey[journeyIndex]?.key!==pane){journeyOwner=g;journey=[{key:pane,y:window.scrollY}];journeyIndex=0;}
@@ -868,6 +870,19 @@ function moveJourney(delta){
   // Reapply after layout/ResizeObserver/translation settles; never restore a superseded page.
   restore();requestAnimationFrame(()=>{restore();requestAnimationFrame(restore);});
 }
+// Accessible in-flow disclosure, closed before navigation and profile changes.
+function setSiteFigures(open){
+  const toggle=el('site-figures-toggle'),panel=el('site-figures-panel');
+  if(!toggle||!panel)return;
+  toggle.setAttribute('aria-expanded',String(Boolean(open)));
+  panel.hidden=!open;
+}
+el('site-figures-toggle').addEventListener('click',()=>setSiteFigures(el('site-figures-panel').hidden));
+document.addEventListener('keydown',event=>{
+  const toggle=el('site-figures-toggle'),panel=el('site-figures-panel');
+  if(event.key!=='Escape'||panel.hidden||(!toggle.contains(document.activeElement)&&!panel.contains(document.activeElement)))return;
+  event.preventDefault();setSiteFigures(false);toggle.focus({preventScroll:true});
+});
 el('journey-select').addEventListener('change',event=>switchPane(event.target.value));
 el('journey-nav').addEventListener('pointerdown',event=>{
   const button=event.target.closest('button[data-act^="journey-"]');
