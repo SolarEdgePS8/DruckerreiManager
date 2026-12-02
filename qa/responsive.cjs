@@ -38,7 +38,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.locator('#account-close').click();
     assert(await p.locator('.career-shortcut').count()>0);
     assert(await p.locator('.career-hud').isVisible());assert(await p.locator('.career-hud progress').count()>=1);
-    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),65);assert.equal(await p.locator('.career-pips').count(),65);assert.equal(await p.locator('.career-trophy').count(),97); assert.equal(await p.locator('[data-act=director-focus]').count(),4); // native order/workbench integration
+    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),65);assert.equal(await p.locator('.career-pips').count(),65);assert.equal(await p.locator('.career-trophy').count(),97); assert.equal(await p.locator('[data-act=director-focus]').count(),4);assert(await p.locator('.career-summary').isVisible());assert.equal(await p.locator('details[data-keep^=career-track-]').count(),4);await p.locator('details[data-keep=career-track-production] summary').click();assert(await p.locator('details[data-keep=career-track-production]').evaluate(el=>el.open)); // native order/workbench integration
     for(const key of ['desk','layout','studio','director','career','machines','staff','warehouse','regions','market','money','hall']){
      if(!(await button('tab',key).count()))await button('detail-nav').click();
      await button('tab',key).click();

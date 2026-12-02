@@ -5,6 +5,7 @@ import './cloud-client.mjs';
 import './large-saves.mjs';
 import './industry.mjs';
 import './industry-balance.mjs';
+import './career-economy.mjs';
 import '../game/werkstatt/tests/model.cjs';
 assert.equal(fs.readFileSync('game/index.html','utf8').replaceAll('werkstatt/',''),fs.readFileSync('game/werkstatt/index.html','utf8'),'ZIP game is the canonical HTML for the release bundle');
 const run=simulation();
