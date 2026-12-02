@@ -163,7 +163,7 @@ const DISASTER_DEFS=[
  ['data','Stammdaten- / Versionsfehler','Master data / version error','Aufträge und Freigabestände abgleichen.','Reconcile orders and approved versions.','it',2,3,500,1400,{studio:1.45,delay:'prepress'}]
 ];
 const DISASTER_PREVENTION=[['it','IT & Backup','IT & backup'],['customer','Kundenbindung','Customer retention'],['quality','Qualität & Rückverfolgung','Quality & traceability'],['maintenance','Wartung & Notstrom','Maintenance & backup power'],['supply','Lieferanten & Logistik','Supplier & logistics'],['safety','Arbeitsschutz & Notfallplan','Safety & continuity']];
-function disasterDefaults(day=1){return {v:1,next:day+9,active:null,prevention:{},resolved:0,failed:0,loss:0,history:[]}}
+function disasterDefaults(day=1){return {v:1,next:day+9,active:null,prevention:{},recovery:null,resolved:0,failed:0,loss:0,history:[]}}
 function normalizeDisaster(raw,day){
  if(raw===undefined)return disasterDefaults(day);
  if(!raw||raw.v!==1||!validInt(raw.next,1,1e7)||!validInt(raw.resolved,0,1e7)||!validInt(raw.failed,0,1e7)||!Number.isFinite(raw.loss)||raw.loss<0||raw.loss>1e12||!raw.prevention||Array.isArray(raw.prevention)||typeof raw.prevention!=='object'||!Array.isArray(raw.history)||raw.history.length>12)throw Error('Invalid disaster state');
@@ -171,12 +171,12 @@ function normalizeDisaster(raw,day){
  const check=a=>a&&DISASTER_DEFS.some(d=>d[0]===a.id)&&typeof a.site==='string'&&Object.hasOwn(REGIONS,a.site)&&validInt(a.start,1,day)&&validInt(a.due,a.start,1e7)&&validInt(a.severity,1,3)&&typeof a.customer==='string'&&a.customer.length<=150;
  if(raw.active!==null&&!check(raw.active))throw Error('Invalid active disaster');
  if(!raw.history.every(a=>check(a)&&['resolved','failed'].includes(a.result)&&Number.isFinite(a.cost)&&a.cost>=0&&a.cost<=1e9))throw Error('Invalid disaster history');
- return {v:1,next:raw.next,active:raw.active?{...raw.active}:null,prevention,resolved:raw.resolved,failed:raw.failed,loss:raw.loss,history:raw.history.map(a=>({...a}))};
+ const recovery=raw.recovery??null;if(recovery!==null&&(!check(recovery)||!validInt(recovery.until,1,1e7)||recovery.until<recovery.start))throw Error('Invalid recovery');return {v:1,next:raw.next,active:raw.active?{...raw.active}:null,recovery,prevention,resolved:raw.resolved,failed:raw.failed,loss:raw.loss,history:raw.history.map(a=>({...a}))};
 }
 function disasterDef(){return s.disaster.active?DISASTER_DEFS.find(d=>d[0]===s.disaster.active.id):null}
 function disasterFactor(kind,site){
- const a=s.disaster.active,d=disasterDef();if(!a||!d||(site&&site.id!==a.site))return 1;
- const factor=d[10][kind];return typeof factor==='number'?1+(factor-1)*(.55+.15*a.severity):1;
+ const active=s.disaster.active,r=s.disaster.recovery,a=active||(r&&r.until>s.day?r:null),d=a&&DISASTER_DEFS.find(x=>x[0]===a.id);if(!a||!d||(site&&site.id!==a.site))return 1;
+ const factor=d[10][kind];return typeof factor==='number'?1+(factor-1)*(.55+.15*a.severity)*(active?1:.4):1;
 }
 function disasterBlocked(site,key){
  const a=s.disaster.active,d=disasterDef();if(!a||!d||a.site!==site.id)return '';
@@ -184,7 +184,7 @@ function disasterBlocked(site,key){
  const groups={prepress:['preflight','correct','proof','approval'],press:['makeready','print'],quality:['quality','inspect'],ship:['dispatch','ship'],all:['preflight','correct','proof','approval','makeready','print','quality','inspect','dispatch','ship']};
  return groups[kind]?.includes(key)?tr('Krisenbedingter Stillstand','Incident-related hold'):'';
 }
-function disasterCustomerBlocked(site,client){const a=s.disaster.active;return !!(a&&a.site===site.id&&['customer','credit'].includes(a.id)&&a.customer&&a.customer===client)}
+function disasterCustomerBlocked(site,client){return [s.disaster.active,s.disaster.recovery&&s.disaster.recovery.until>s.day?s.disaster.recovery:null].some(a=>a&&a.site===site.id&&['customer','credit'].includes(a.id)&&a.customer&&a.customer===client)}
 function disasterPrice(){const a=s.disaster.active,d=disasterDef();return a&&d?Math.round(d[8]*(.65+.35*a.severity)*(1+difficulty().pressure*.12)*(1-.12*(s.disaster.prevention[d[5]]||0))*characterFactors().crisis):0}
 function disasterLoss(){const a=s.disaster.active,d=disasterDef();return a&&d?Math.round(d[9]*(.65+.35*a.severity)*(1+difficulty().pressure*.2)*(1-.10*(s.disaster.prevention[d[5]]||0))):0}
 function disasterPay(n,site){const before=totals(g);book(g,'penalty',-n,site,g.t,true);const cost=Math.max(0,totals(g).spent-before.spent);s.costs+=cost;s.dayCosts+=cost;s.cash=g.cash;s.disaster.loss=Math.min(1e12,s.disaster.loss+n)}
@@ -193,12 +193,12 @@ function disasterFinish(resolved){
  if(resolved&&s.cash<cost)return false;
  disasterPay(cost,site);if(resolved){state.resolved++;s.mgmt.board=bound(s.mgmt.board+2);earnXP('management',60+a.severity*20)}
  else{state.failed++;s.rep=bound(s.rep-2*a.severity);s.mgmt.board=bound(s.mgmt.board-3*a.severity);if(site?.shop)site.shop.reputation=Math.max(65,(site.shop.reputation??100)-3*a.severity)}
- state.history.unshift({...a,result:resolved?'resolved':'failed',cost});state.history=state.history.slice(0,12);state.active=null;
+ state.recovery=resolved?null:{...a,until:s.day+d[7]};state.history.unshift({...a,result:resolved?'resolved':'failed',cost});state.history=state.history.slice(0,12);state.active=null;
  state.next=s.day+Math.max(4,10-difficulty().pressure*2)+worldRoll(g.worldSeed??13,'disaster-next',s.day)%5;
  mgNote((resolved?'Notfall bewältigt: ':'Notfall eskaliert: ')+d[1],(resolved?'Incident contained: ':'Incident escalated: ')+d[2]);return true;
 }
 function disasterDay(){
- const state=s.disaster;if(state.active){if(s.day>=state.active.due)disasterFinish(false);return}
+ const state=s.disaster;if(state.recovery&&s.day>=state.recovery.until)state.recovery=null;if(state.active){if(s.day>=state.active.due)disasterFinish(false);return}
  if(s.day<state.next||s.day<10||!g.sites.length||s.mgmt.fired)return;
  const site=g.sites[worldRoll(g.worldSeed??13,'disaster-site',s.day)%g.sites.length],risk=DISASTER_DEFS.map(d=>{
  const prevention=(state.prevention[d[5]]||0)+(d[5]==='it'?(livingSite(g,site)?.security||0):d[5]==='quality'?(livingSite(g,site)?.cert||0):0);
@@ -212,7 +212,7 @@ function disasterDay(){
  mgNote('NOTFALL: '+d[1],'EMERGENCY: '+d[2]);notify(tr('Notfall: ','Emergency: ')+tr(d[1],d[2]));
 }
 function disasterBrief(){
- const state=s.disaster,a=state.active,d=disasterDef();return {active:a&&d?{...a,title:tr(d[1],d[2]),response:tr(d[3],d[4]),cost:disasterPrice(),loss:disasterLoss(),enabled:s.cash>=disasterPrice()&&!s.mgmt.fired}:null,next:state.next,resolved:state.resolved,failed:state.failed,loss:state.loss,prevention:DISASTER_PREVENTION.map(([id,de,en])=>{const level=state.prevention[id]||0,cost=450*(level+1);return {id,name:tr(de,en),level,cost,enabled:level<3&&s.cash>=cost&&!s.mgmt.fired}}),history:state.history.map(a=>{const d=DISASTER_DEFS.find(x=>x[0]===a.id);return {...a,title:tr(d[1],d[2])}})};
+ const state=s.disaster,a=state.active,d=disasterDef();return {recovery:state.recovery&&state.recovery.until>s.day?{until:state.recovery.until,site:state.recovery.site,title:tr(...DISASTER_DEFS.find(x=>x[0]===state.recovery.id).slice(1,3))}:null,active:a&&d?{...a,title:tr(d[1],d[2]),response:tr(d[3],d[4]),cost:disasterPrice(),loss:disasterLoss(),enabled:s.cash>=disasterPrice()&&!s.mgmt.fired}:null,next:state.next,resolved:state.resolved,failed:state.failed,loss:state.loss,prevention:DISASTER_PREVENTION.map(([id,de,en])=>{const level=state.prevention[id]||0,cost=450*(level+1);return {id,name:tr(de,en),level,cost,enabled:level<3&&s.cash>=cost&&!s.mgmt.fired}}),history:state.history.map(a=>{const d=DISASTER_DEFS.find(x=>x[0]===a.id);return {...a,title:tr(d[1],d[2])}})};
 }
 function disasterAction(key){
  if(s.mgmt.fired)return false;if(key==='resolve')return disasterFinish(true);
@@ -908,7 +908,7 @@ return {bind,checkpoint,resume,accounts,decide,decodeImport,storageStatus,dayPas
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
  disasterBrief,disasterFactor,disasterBlocked,disasterCustomerBlocked,careerGoalsBrief,characterBrief,cardFunding,cardAvailable,networkTravel,rivalFactor:()=>Math.max(.85,1-.015*rank('rival-watch')-(exp().campaignUntil>=s.day?.04:0)),quoteHeadroom:()=>bonus('tender-pro',.02)+advancedBonus('quote'),advancedBonus,advancedFactor,
- costFactor(type){return (['fixed','supplies'].includes(type)?1-goalBonus(type):1)*(['supplies','fixed','interest','payroll'].includes(type)?characterFactors()[type]:1)*advancedFactor(type)*expansionCost(type)*(type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05)-linkedBonus('ink-recovery'):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
+ costFactor(type,site){return (type==='supplies'?disasterFactor('supplies',site):1)*(['fixed','supplies'].includes(type)?1-goalBonus(type):1)*(['supplies','fixed','interest','payroll'].includes(type)?characterFactors()[type]:1)*advancedFactor(type)*expansionCost(type)*(type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05)-linkedBonus('ink-recovery'):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
  salesFactor(){return marketFactor()*(1+advancedBonus('sales')+(bonus('margin',.1))+reward('sales')+(s.focus==='finance'?.06:0));},
  orderExperience,marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang,wearFactor:()=>Math.max(.4,(1-bonus('maint',.2)-bonus('tool-care',.08)-advancedBonus('wear')-(exp().digital>=5?.08:0))*characterFactors().wear*(1-goalBonus('wear'))),progress
 };
