@@ -36,4 +36,20 @@ run(`
   assert(MARKET_PULSES.some(event=>event.name==='Messewoche'));
   assert(MARKET_PULSES.some(event=>event.name==='Konjunkturdelle'));
 `);
+const progression=simulation();
+progression(`
+ start(newFounding('Studio',13));rentFirstSite(g,'hafen');ensureShop(g);
+ const site=g.sites[0];g.cash=50000;
+ for(let j=0;j<5;j++){assert(studioStart(g,site,0));g.t=site.studio.active.end;studioTick(g,site);Career.checkpoint();}
+ assert(Career.brief().trophies.find(t=>t.key==='studio-punctual').earned);
+ assert(Career.studioBonus('pay')>1);
+ const before=studioFactor(site,'preflight',g.t);
+ Career.decide('skill','preflight-specialist');
+ assert(Career.brief().skills.find(t=>t.key==='preflight-specialist').owned);
+ assert(studioFactor(site,'preflight',g.t)<before);
+ assert(!Career.brief().skills.find(t=>t.key==='workflow-architect').enabled);
+ Career.checkpoint();
+ const saved=readSave();assert(saved.skills.includes('preflight-specialist'));assert(saved.trophies.includes('studio-punctual'));
+`);
+console.log('PASS native prepress XP, prerequisite, time effect, trophy reward and persistence');
 console.log('PASS difficulty, council capacity, audit quality, environmental cost, reputation and all eight market events affect the ZIP simulation');

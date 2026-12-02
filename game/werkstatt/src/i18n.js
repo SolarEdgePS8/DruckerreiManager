@@ -37,11 +37,12 @@
  function translateNode(node,target){
   if(node.nodeType===Node.TEXT_NODE){const value=translateText(node.nodeValue,target);if(value!==node.nodeValue)node.nodeValue=value;return}
   if(node.nodeType!==Node.ELEMENT_NODE)return;
+  if(node.matches('script,style,input,textarea,[data-no-translate]'))return;
   for(const attr of attrs){if(node.hasAttribute(attr)){const value=translateText(node.getAttribute(attr),target);if(value!==node.getAttribute(attr))node.setAttribute(attr,value)}}
   for(const child of node.childNodes)translateNode(child,target);
  }
  function set(language){current=language==='en'?'en':'de';document.documentElement.lang=current;document.title=translateText('Druckerei Simulator · Wirtschaftssimulation',current);translateNode(document.body,current);}
- function init(){set(current);observer=new MutationObserver(records=>{for(const r of records){if(r.type==='characterData')translateNode(r.target,current);else for(const n of r.addedNodes)translateNode(n,current);if(r.type==='attributes')translateNode(r.target,current)}});observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attrs});}
+ function init(){set(document.documentElement.lang==='en'?'en':current);observer=new MutationObserver(records=>{for(const r of records){if(r.type==='characterData')translateNode(r.target,current);else for(const n of r.addedNodes)translateNode(n,current);if(r.type==='attributes')translateNode(r.target,current)}});observer.observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:attrs});}
  window.GameI18n={set,refresh:()=>translateNode(document.body,current),get language(){return current}};
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

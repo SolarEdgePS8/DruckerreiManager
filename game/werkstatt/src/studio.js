@@ -17,16 +17,19 @@ const STUDIO_TRACKS={
  esko:['Esko Automation Engine','Druckformen und Rüsten',['ctp','makeready']],
  azure:['Azure Cloud','Freigaben und Übergaben',['approval','dispatch']]
 };
-function studioState(site){return site.studio??={skills:{prepress:0,esko:0,azure:0},completed:0,late:0,active:null,history:[]};}
+function studioState(site){const s=site.studio??={skills:{prepress:0,esko:0,azure:0},completed:0,late:0,active:null,history:[]};s.resolved??=0;return s;}
+function careerStudioBonus(key){return typeof Career==='undefined'?1:Career.studioBonus(key);}
+function studioCost(event){return Math.round(STUDIO_EVENTS[event.id][2]*careerStudioBonus('incident'));}
+function studioDuration(s,row,route,g){const key={prepress:'preflight',esko:'ctp',azure:'approval'}[row.area];return (route===0?1.5:3.3)*(1-s.skills[row.area]*.1)*careerStudioBonus(key)/(g.careerRate||1)*(s.slowUntil>g.t?1.25:1);}
 function studioRow(g,site){return STUDIO_CASES[studioState(site).completed%STUDIO_CASES.length];}
 function studioStart(g,site,route){
  const s=studioState(site),row=studioRow(g,site);
  if(s.active||![0,1].includes(route))return false;
  const level=s.skills[row.area],cost=route===0?145:55;
  if(g.cash<cost)return false;
- const hours=route===0?1.5:3.3;
+ const hours=studioDuration(s,row,route,g);
  const rush=s.completed%3===2;
- s.active={id:row.id,route,end:g.t+hours*(1-level*.1)*HOUR,deadline:g.t+(rush?2.5:4)*HOUR};
+ s.active={id:row.id,route,end:g.t+hours*HOUR,deadline:g.t+(rush?2.5:4)*HOUR};
  book(g,'prepress',-cost,site);return true;
 }
 const STUDIO_EVENTS=[
@@ -49,8 +52,8 @@ function studioIncident(g,site){
 }
 function resolveStudioEvent(g,site){
  const s=studioState(site),event=s.event;if(!event)return false;
- const price=STUDIO_EVENTS[event.id][2];if(g.cash<price)return false;
- book(g,'prepress',-price,site);s.event=null;s.nextEvent=g.t+8*HOUR;
+ const price=studioCost(event);if(g.cash<price)return false;
+ book(g,'prepress',-price,site);s.event=null;s.nextEvent=g.t+8*HOUR;s.resolved=(s.resolved||0)+1;
  report(g,site,'Ersatzprozess freigegeben. Die Produktion läuft planmäßig.');return true;
 }
 function studioTick(g,site){
@@ -58,7 +61,7 @@ function studioTick(g,site){
  const s=site.studio,a=s?.active;
  if(!a||g.t<a.end)return;
  const row=STUDIO_CASES.find(r=>r.id===a.id),late=a.end>a.deadline;
- const pay=Math.round(row.fee*(late?.65:1));
+ const pay=Math.round(row.fee*(late?.65:1)*careerStudioBonus('pay'));
  book(g,'orderRevenue',pay,site);s.completed++;if(late)s.late++;
  s.history.unshift({id:row.id,pay,late});s.history=s.history.slice(0,9);s.active=null;
  report(g,site,row.title+' · '+pay+' €'+(late?' mit Terminabzug.':' fristgerecht abgenommen.'));
@@ -70,29 +73,46 @@ function studioTrain(g,site,key){
  book(g,'prepress',-price,site);s.skills[key]++;return true;
 }
 function studioFactor(site,action,time){
- for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1);
+ for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action);
  return 1;
 }
+function careerTree(d,groups){
+ const labels={production:['Produktion','Production'],finance:['Finanzen','Finance'],management:['Betriebsleitung','Management'],prepress:['Druckvorstufe','Prepress']};
+ const t=(de,en)=>Career.language()==='en'?en:de;
+ return '<div class="career-tree">'+groups.map(group=>'<section class="card stack career-track"><h3>'+t(...labels[group])+'</h3>'+d.skills.filter(a=>a.group===group).map(a=>{
+ const prior=d.skills.find(x=>x.key===a.prior);
+ return '<div class="career-node '+(a.owned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.owned?t('Aktiv','Active'):a.cost+' SP')+'</div><small>'+safe(a.effect)+'</small>'+(prior&&!prior.owned?'<small>'+t('Voraussetzung: ','Requires: ')+safe(prior.label)+'</small>':'')+button('director-skill',a.key,a.owned?t('Freigeschaltet','Unlocked'):t('Skill freischalten','Unlock skill'),{disabled:!a.enabled})+'</div>';
+ }).join('')+'</section>').join('')+'</div>';
+}
+function careerTrophies(d){
+ const t=(de,en)=>Career.language()==='en'?en:de;
+ const labels={studioPay:t('Studiohonorar','Studio fees'),incidentCost:t('Störungskosten','Incident costs'),studioSpeed:t('Vorstufenzeit','Prepress time'),sales:t('Auftragsumsatz','Order revenue'),quality:t('Qualitätsrisiko','Quality risk'),capacity:t('Kapazität','Capacity')};
+ return '<div class="career-tree">'+d.trophies.map(a=>'<article class="card stack career-trophy '+(a.earned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.earned?t('Erreicht','Earned'):t('Offen','Locked'))+'</div><small>'+safe(a.goal)+'</small>'+(a.reward?'<small>'+t('Dauerbonus: ','Permanent bonus: ')+(['incidentCost','studioSpeed','quality'].includes(a.reward[0])?'−':'+')+Math.round(a.reward[1]*100)+' % '+labels[a.reward[0]]+'</small>':'')+'</article>').join('')+'</div>';
+}
+function careerOverview(d){
+ const t=(de,en)=>Career.language()==='en'?en:de;
+ return '<section class="card career-overview"><div class="stats">'+stat(t('Erfahrung','Experience'),d.xp+' XP')+stat(t('Freie Skillpunkte','Available skill points'),String(d.points))+stat(t('Aktive Skills','Active skills'),d.skills.filter(x=>x.owned).length+'/'+d.skills.length)+stat(t('Trophäen','Trophies'),d.trophies.filter(x=>x.earned).length+'/'+d.trophies.length)+'</div><div class="inline">'+button('tab','director',t('Betriebsleitung','Management'))+button('tab','studio',t('Vorstufenstudio','Prepress studio'))+button('tab','desk',t('Aufträge','Orders'))+'</div></section>';
+}
 function renderStudio(site){
- const s=studioState(site),row=studioRow(g,site),a=s.active;
+ const s=studioState(site),row=studioRow(g,site),a=s.active,d=Career.brief();
  const card=(title,body)=>'<article class="card stack"><h3>'+title+'</h3>'+body+'</article>';
  const route=a?'<p>'+row.routes[a.route]+' · noch '+timeLeft(a.end-g.t)+'</p>':
- '<p>Honorar '+money(row.fee)+' · Frist '+(s.completed%3===2?'2½':'4')+' Spielstunden · 35 % Abzug bei Verspätung.</p>'+row.routes.map((label,i)=>button('studio-start',i,label+' · '+(i?'55 € / 3,3 h':'145 € / 1,5 h'),{disabled:g.cash<(i?55:145)})).join('');
- const issue=s.event?card(STUDIO_EVENTS[s.event.id][0],'<p>Reaktionsfrist '+timeLeft(s.event.until-g.t)+'</p>'+button('studio-event','',STUDIO_EVENTS[s.event.id][1]+' · '+money(STUDIO_EVENTS[s.event.id][2]))):'';
- return '<div class="stack">'+issue+card(row.title,'<p>'+row.brief+'</p>'+route)+
+ '<p>Honorar '+money(Math.round(row.fee*careerStudioBonus('pay')))+' · Frist '+(s.completed%3===2?'2½':'4')+' Spielstunden · 35 % Abzug bei Verspätung.</p>'+row.routes.map((label,i)=>button('studio-start',i,label+' · '+(i?'55 €':'145 €')+' / '+studioDuration(s,row,i,g).toFixed(1)+' h',{disabled:g.cash<(i?55:145)})).join('');
+ const issue=s.event?card(STUDIO_EVENTS[s.event.id][0],'<p>Reaktionsfrist '+timeLeft(s.event.until-g.t)+'</p>'+button('studio-event','',STUDIO_EVENTS[s.event.id][1]+' · '+money(studioCost(s.event)))):'';
+ return '<div class="stack">'+careerOverview(d)+issue+card(row.title,'<p>'+row.brief+'</p>'+route)+
  '<div class="cards">'+Object.entries(STUDIO_TRACKS).map(([key,[name,effect]])=>{
  const n=s.skills[key];return card(name,'<p>Stufe '+n+'/3 · '+effect+' je Stufe 10 % schneller.</p>'+button('studio-train',key,n===3?'Voll ausgebildet':'Schulen · '+money(300*(n+1))+' · '+(2*n)+' abgeschlossene Projekte',{disabled:n>=3||g.cash<300*(n+1)||s.completed<2*n}));
- }).join('')+'</div>'+card('Projektjournal',s.history.map(x=>'<p>'+STUDIO_CASES.find(r=>r.id===x.id).title+' · '+money(x.pay)+(x.late?' · verspätet':' · fristgerecht')+'</p>').join('')||'<p>Noch kein Projekt abgeschlossen.</p>')+'</div>';
+ }).join('')+'</div>'+card('Fähigkeiten',careerTree(d,['prepress']))+card('Projektjournal',s.history.map(x=>'<p>'+STUDIO_CASES.find(r=>r.id===x.id).title+' · '+money(x.pay)+(x.late?' · verspätet':' · fristgerecht')+'</p>').join('')||'<p>Noch kein Projekt abgeschlossen.</p>')+'</div>';
 }
 
 function renderDirector(){
  const d=Career.brief();if(!d)return '';
  const card=(title,body)=>'<article class="card stack"><h3>'+title+'</h3>'+body+'</article>';
  const choices=d.actions.map(a=>button('director-ceo',a.key,a.label+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled})).join('');
- const skills=d.skills.map(a=>'<div class="stack">'+button('director-skill',a.key,safe(a.label)+(a.owned?' ✓':' · '+a.cost+' SP'),{disabled:!a.enabled})+'<small>'+safe(a.effect)+'</small></div>').join('');
- const trophies=d.trophies.map(a=>'<p><strong>'+(a.earned?'✓ ':'')+safe(a.label)+'</strong> · '+safe(a.goal)+'</p>').join('');
+ const skills=careerTree(d,['production','finance','management','prepress']);
+ const trophies=careerTrophies(d);
  const metrics=card('Betriebsrat und Beirat','<div class="stats">'+d.metrics.map(([label,value])=>stat(label,value)).join('')+'</div><p>'+safe(d.crisis)+'</p>');
  const investments=card('Unternehmen','<div class="inline">'+d.business.map(a=>button('director-biz',a.key,a.label,{disabled:!a.enabled})).join('')+'</div>');
  const journal=card('Chronik',d.events.map(e=>'<p>Tag '+e.day+' · '+safe(e.text)+'</p>').join('')||'<p>Noch keine Entscheidungen.</p>');
- return '<div class="stack">'+metrics+investments+journal+card('Geschäftsführung','<div class="stats">'+stat('Firmenkasse',money(d.cash))+stat('Vertrauen Betriebsrat',d.trust+'/100')+stat('Vertrauen Beirat',d.board+'/100')+stat('Betriebskapazität',Math.round(d.rate*100)+' %')+stat('Qualitätslage',Math.round(d.qualityFactor*100)+' %')+stat('Ruf- und Zertifikatsbonus',Math.round(d.brandFactor*100)+' %')+'</div><p class="muted">Die Betriebsleistung beeinflusst Materialeinkauf, Druck, Verarbeitung, Versand und Vorstufenzeit. Prüfqualität und Ruf wirken auf Ausschuss, Auftragswert und Marktverkauf.</p><div class="inline">'+choices+'</div>')+card('Fähigkeiten · '+d.points+' freie Punkte','<div class="cards">'+skills+'</div>')+card('Trophäen',trophies)+'</div>';
+ return '<div class="stack">'+careerOverview(d)+metrics+investments+journal+card('Geschäftsführung','<div class="stats">'+stat('Firmenkasse',money(d.cash))+stat('Vertrauen Betriebsrat',d.trust+'/100')+stat('Vertrauen Beirat',d.board+'/100')+stat('Betriebskapazität',Math.round(d.rate*100)+' %')+stat('Qualitätslage',Math.round(d.qualityFactor*100)+' %')+stat('Ruf- und Zertifikatsbonus',Math.round(d.brandFactor*100)+' %')+'</div><p class="muted">Die Betriebsleistung beeinflusst Materialeinkauf, Druck, Verarbeitung, Versand und Vorstufenzeit. Prüfqualität und Ruf wirken auf Ausschuss, Auftragswert und Marktverkauf.</p><div class="inline">'+choices+'</div>')+card('Fähigkeiten · '+d.points+' freie Punkte',skills)+card('Trophäen',trophies)+'</div>';
 }

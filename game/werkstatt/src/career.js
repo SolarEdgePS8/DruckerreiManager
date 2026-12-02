@@ -71,6 +71,28 @@ trophyDefs.push(
  ["studio-first","Druckfreigabe","Print approval","Erstes Studioprojekt abschließen","Complete one studio commission",x=>studioSites(x).some(s=>s.completed>=1)],
  ["studio-nine","Vom Proof zum Archiv","Proof to archive","Alle neun Studioprojekte abschließen","Complete nine studio commissions",x=>studioSites(x).some(s=>s.completed>=9)],
  ["studio-skills","Workflow-Leitung","Workflow lead","Alle drei Fachgebiete auf Stufe drei ausbauen","Master all three studio disciplines",x=>studioSites(x).some(s=>Object.values(s.skills).filter(n=>n===3).length===3)]);
+skillDefs.push(
+ ["preflight-specialist","prepress",1,null,"Preflight-Spezialist","Preflight specialist","15 % schnellere Datenprüfung","15% faster file checks"],
+ ["proof-expert","prepress",2,"preflight-specialist","Proof-Experte","Proof expert","20 % schnellere Proofs und Korrekturen","20% faster proofs and corrections"],
+ ["workflow-architect","prepress",3,"proof-expert","Workflow-Architekt","Workflow architect","20 % schnellere Druckformen und Übergaben","20% faster plates and handovers"],
+ ["studio-commercial","prepress",2,"preflight-specialist","Vorstufenkalkulation","Prepress estimating","10 % höheres Studiohonorar","10% higher studio fees"],
+ ["resilience","prepress",3,"workflow-architect","Workflow-Resilienz","Workflow resilience","25 % günstigere Studio-Störungsbehebung","25% cheaper studio incident recovery"],
+ ["precision","production",3,"qa","Prozessstabilität","Process stability","8 % geringerer Qualitätsrisikofaktor","8% lower quality risk factor"],
+ ["mentor","management",3,"coach","Mentoring","Mentoring","10 % mehr Auftrags-XP","10% more order XP"]);
+trophyDefs.push(
+ ["studio-punctual","Terminsicheres Studio","Reliable studio","Fünf Studioprojekte ohne Verspätung","Five studio commissions without lateness",x=>studioSites(x).some(s=>s.completed-s.late>=5)],
+ ["studio-rescue","Workflow-Retter","Workflow rescue","Drei Studio-Störungen beheben","Resolve three studio incidents",x=>studioSites(x).some(s=>(s.resolved||0)>=3)],
+ ["native-expert","Digitaler Meisterbetrieb","Digital master plant","Alle fünf Vorstufen-Karriereskills besitzen","Own all five prepress career skills",x=>skillDefs.filter(d=>d[1]==="prepress").every(d=>x.skills.includes(d[0]))],
+ ["plant-network","Werksverbund","Plant network","Drei Standorte betreiben","Operate three sites",x=>(x.workshop?.sites.length||0)>=3],
+ ["delivery25","Verlässlicher Partner","Reliable partner","25 pünktliche Lieferungen","25 on-time deliveries",x=>x.onTime>=25]);
+const trophyRewards={"studio-punctual":["studioPay",.03],"studio-rescue":["incidentCost",.05],"native-expert":["studioSpeed",.05],"delivery25":["sales",.03],"auditmaster":["quality",.03],"plant-network":["capacity",.03]};
+function reward(key){return Object.entries(trophyRewards).reduce((n,[id,[kind,value]])=>n+(kind===key&&s.trophies.includes(id)?value:0),0)}
+function studioBonus(key){
+ const stage=({preflight:has("preflight-specialist")?.15:0,proof:has("proof-expert")?.2:0,correct:has("proof-expert")?.2:0,ctp:has("workflow-architect")?.2:0,makeready:has("workflow-architect")?.2:0,approval:has("workflow-architect")?.2:0,dispatch:has("workflow-architect")?.2:0})[key]||0;
+ if(key==="pay")return 1+(has("studio-commercial")?.1:0)+reward("studioPay");
+ if(key==="incident")return 1-(has("resilience")?.25:0)-reward("incidentCost");
+ return 1-stage-reward("studioSpeed");
+}
 const has=id=>s.skills.includes(id), points=()=>Math.floor(s.xp/100)-skillDefs.filter(d=>has(d[0])).reduce((n,d)=>n+d[2],0);
 const validInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 function normalize(raw){
@@ -91,7 +113,7 @@ function bound(n){return Math.max(0,Math.min(100,Math.round(n)))}
 function mgNote(de,en){s.mgmt.events.unshift({day:s.day,de,en});s.mgmt.events=s.mgmt.events.slice(0,16);note(de,en)}
 function safetyFactor(){return Math.max(.75,Math.min(1.1,1+(s.mgmt.safety-65)*.003))}
 function environmentFactor(){return Math.max(.85,Math.min(1.15,1+(60-s.mgmt.environment)*.002))}
-function inspectionFactor(){return Math.max(.72,Math.min(1.35,1+(65-s.mgmt.quality)*.004+Math.max(0,s.mgmt.fatigue-25)*.0015))}
+function inspectionFactor(){return Math.max(.72,Math.min(1.35,(1+(65-s.mgmt.quality)*.004+Math.max(0,s.mgmt.fatigue-25)*.0015)*(1-(has('precision')?.08:0)-reward('quality'))))}
 function brandFactor(){return Math.max(.82,Math.min(1.2,1+(s.rep-50)*.002+s.mgmt.certificate*.01))}
 function marketFactor(){return brandFactor()*(1+s.marketing*.04+(has('sales')?.15:0)+(has('market')?.1:0))}
 function shopReputation(delta){for(const site of g?.sites||[])if(site.shop)site.shop.reputation=Math.max(65,Math.min(120,(site.shop.reputation??100)+delta))}
@@ -196,10 +218,10 @@ function overhead(){return Math.round(managementOverhead()*(450+s.staff*165)*(ha
 function hireprice(){return has("people")?1190:1400}
 function status(de,en){$("savestatus").textContent=tr(de,en)}
 function slotKey(){return profile==="guest"?LEGACY_KEY+"-slot":KEY+":slot"}
-function manualSave(){try{localStorage.setItem(slotKey(),JSON.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
+function manualSave(){try{collect();s.lang=lang;localStorage.setItem(slotKey(),JSON.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
 function slotInfo(){$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=JSON.parse(localStorage.getItem(slotKey()));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
 function loadSlot(){try{const raw=localStorage.getItem(slotKey());if(raw){const next=normalize(JSON.parse(raw));if(confirm(tr("Manuellen Spielstand laden?","Load manual save?"))){speed=0;s=next;lang=s.lang;selected=0;restore();status("Spielstand geladen.","Save loaded.")}}}catch(e){status("Ungültiger Spielstand.","Invalid save.")}}
-function exportSave(){const data=JSON.stringify(s,null,2);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
+function exportSave(){collect();s.lang=lang;const data=JSON.stringify(s,null,2);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
 async function importSave(file){try{if(!file||file.size>1000000)throw Error("Invalid file");const next=normalize(JSON.parse(await file.text()));if(!confirm(tr("Aktuellen Spielstand ersetzen?","Replace current save?")))return false;s=next;lang=s.lang;selected=0;restore();status("Spielstand importiert.","Save imported.");return true}catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}}
 function spend(n){if(s.mgmt.fired||s.cash<n){note("Nicht genügend Kapital.","Insufficient funds.");return false}s.cash-=n;s.costs+=n;s.dayCosts+=n;return true}
 function businessAction(action){if(s.mgmt.fired)return false;if(s.cash<0&&action!=="loan")return false;
@@ -230,8 +252,8 @@ function operationsBrief(){
  business:[['loan','Kredit +10.000 €',s.debt<=40000],['repay','Kredit tilgen',s.debt>0&&s.cash>=Math.min(10000,s.debt)],['train','Teamschulung · '+money(trainingCost()),s.training<5&&s.cash>=trainingCost()],['campaign','Vertrieb · '+money(2000*(s.marketing+1)),s.marketing<5&&s.cash>=2000*(s.marketing+1)],['energy','Energieeffizienz · '+money(2500*(s.efficiency+1)),s.efficiency<5&&s.cash>=2500*(s.efficiency+1)]].map(([key,label,enabled])=>({key,label,enabled})),
  cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:rate(),
  actions:actions.map(([key,label])=>({key,label,cost:ceoPrice(key),enabled:ceoAllowed(key)})),
- skills:skillDefs.map(([key,,cost,prior,label,,effect])=>({key,cost,label,effect,owned:has(key),enabled:!has(key)&&points()>=cost&&(!prior||has(prior))})),
- trophies:trophyDefs.map(([key,label,,goal])=>({label,goal,earned:s.trophies.includes(key)}))};
+ skills:skillDefs.map(([key,group,cost,prior,label,en,effect,effectEn])=>({key,group,cost,prior,label:tr(label,en),effect:tr(effect,effectEn),owned:has(key),enabled:!has(key)&&points()>=cost&&(!prior||has(prior))})),
+ trophies:trophyDefs.map(([key,label,en,goal,goalEn])=>({key,label:tr(label,en),goal:tr(goal,goalEn),earned:s.trophies.includes(key),reward:trophyRewards[key]||null}))};
 }
 function validateWorkshop(w){
  if(w==null)return;
@@ -280,7 +302,7 @@ function bind(w){
  w.calendarOffset=s.dayOffset;s.workshop=w;previous=totals(w);
  w.careerRate=rate();
 }
-function rate(){return managementCapacity()*(1+(has('lean')?.15:0)+(has('auto')?.25:0)+(has('flow')?.15:0)+(has('setup')?.1:0)+s.training*.06);}
+function rate(){return managementCapacity()*(1+(has('lean')?.15:0)+(has('auto')?.25:0)+(has('flow')?.15:0)+(has('setup')?.1:0)+s.training*.06+reward('capacity'));}
 function collect(){
  if(!g||s.workshop!==g)return;
  if(g.legacyEquipment&&g.sites.length){
@@ -303,8 +325,8 @@ function collect(){
   const n=Math.max(0,cur[key]-old[key]);s[field]+=n;s[day]+=n;
  }
  const done=Math.max(0,cur.done-old.done),ok=Math.min(done,Math.max(0,cur.onTime-old.onTime));
- s.done+=done;s.onTime+=ok;s.xp+=done*60+ok*40+45*Math.max(0,cur.projects-old.projects);
- s.rep=bound(s.rep+3*ok-2*(done-ok));
+ s.done+=done;s.onTime+=ok;s.xp+=Math.round((done*60+ok*40)*(has('mentor')?1.1:1))+45*Math.max(0,cur.projects-old.projects);
+ s.rep=bound(s.rep+(has('quality')?4:3)*ok-2*(done-ok));
  previous=cur;s.cash=g.cash;s.debt=g.debt;s.staff=g.sites.reduce((n,site)=>n+site.people.length,0);
  s.hour=Math.floor((g.t/HOUR+8)%24);
  const today=sameDay(g.t)+(s.dayOffset||0);
@@ -319,7 +341,7 @@ function collect(){
 }
 function checkpoint(){collect();save();return storageOk;}
 function restore(){
- speed=0;g=null;previous=null;autoSlot=null;showScreen('menu');
+ speed=0;$('account-language').value=lang;g=null;previous=null;autoSlot=null;showScreen('menu');
  document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
  renderProfiles();cloudUI();slotInfo();save();if(globalThis.GameI18n)globalThis.GameI18n.set(lang);
 }
@@ -349,7 +371,9 @@ $('zip-load').onclick=()=>{
  ensureShop(slot.game);validateWorkshop(slot.game);manualSave();stopCloudAuto();
  s=initial();s.workshop=slot.game;s.lang=lang;restore();$('accounts').close();start(slot.game);
 };
-$('account-language').onchange=()=>{lang=$('account-language').value==='en'?'en':'de';document.documentElement.lang=lang;if(globalThis.GameI18n)globalThis.GameI18n.set(lang);cloudUI();renderProfiles();save();if(typeof render==='function')render(true);if(globalThis.GameI18n)globalThis.GameI18n.set(lang)};
+function changeLanguage(){lang=$('account-language').value==='en'?'en':'de';document.documentElement.lang=lang;globalThis.GameI18n?.set(lang);save();cloudUI();renderProfiles();slotInfo();if(typeof render==='function')render(true);globalThis.GameI18n?.refresh();}
+$('account-language').onchange=changeLanguage;
+$('account-language').oninput=changeLanguage;
 $('new-career').onclick=()=>{
  if(!confirm(tr('Aktuelle Firma in diesem Profil ersetzen?','Replace the current company in this profile?')))return;
  manualSave();stopCloudAuto();s=initial();s.lang=lang;restore();$('accounts').close();
@@ -364,7 +388,7 @@ return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
  costFactor(type){return (type==='interest'&&has('risk')?.5:1)*(type==='hiring'&&has('people')?.85:1)*(type==='supplies'&&has('buy')?.9:1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(has('energy')?.9:1)*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'&&has('cost')?.85:1)*(type==='payroll'?managementOverhead():1);},
- salesFactor(){return marketFactor()*(1+(has('margin')?.1:0));},
- marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor
+ salesFactor(){return marketFactor()*(1+(has('margin')?.1:0)+reward('sales'));},
+ marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang
 };
 })();
