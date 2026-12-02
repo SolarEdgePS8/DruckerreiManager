@@ -4,7 +4,7 @@ const levels=simulation(seed);
 const saved=JSON.parse(levels(`
 assert(Career.resume());const site=g.sites[0],job=(copies,title)=>quoteCustom(g,site,'label',copies,title,90);
 const small=job(50,'Klein'),big=job(12000,'Gross');assert(small&&big);
-for(const j of [small,big]){j.delivered=g.t;j.costs={supplies:Math.round(j.price*.4)}}
+for(const j of [small,big]){j.delivered=g.t;j.phase='invoice';j.costs={supplies:Math.round(j.price*.4)}}
 assert(Career.orderExperience(big)>Career.orderExperience(small));
 const win=Career.orderExperience(big);big.costs={supplies:big.price*2};assert(Career.orderExperience(big)<win);big.costs={supplies:Math.round(big.price*.4)};
 const before=Career.progress().xp;settleInvoice(g,site,small);settleInvoice(g,site,big);Career.checkpoint();

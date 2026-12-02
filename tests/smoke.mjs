@@ -31,3 +31,5 @@ import './legendary-career.mjs';
 import './living-industry.mjs';
 
 import './world-industry.mjs';
+
+import './world-regression.mjs';

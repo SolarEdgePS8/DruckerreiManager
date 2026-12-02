@@ -104,6 +104,7 @@ function shadowDeal(g,site,index) {
 Object.assign(ACCOUNT,{shadowRevenue:'Schattenumsatz',sanctions:'Sanktionen'});
 function factorInvoice(g,site,job) {
   if(job?.phase!=='invoice'||job.invoice<=g.t)return false;
+  worldSettle(g,site,job);
   const fee=moneyRound(job.price*.065);
   job.factorFee=fee;job.invoice=g.t;
   book(g,'financing',-fee,site);
@@ -131,7 +132,7 @@ function worldState(g,create=false){
 }
 function validateWorld(w){
  if(w===undefined)return true;const n=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
- if(!w||w.v!==1||!n(w.day,1,1e7)||!w.market||!w.halls||!Array.isArray(w.firms)||w.firms.length!==3||!w.season)return false;
+ if(!w||w.v!==1||!n(w.day,1,1e7)||!w.market||typeof w.market!=='object'||Array.isArray(w.market)||!w.halls||typeof w.halls!=='object'||Array.isArray(w.halls)||!Array.isArray(w.firms)||w.firms.length!==3||!w.season)return false;
  if(!Object.entries(w.market).every(([k,v])=>WORLD_MARKETS.some(m=>m.id===k)&&v&&n(v.rate,60,160)&&n(v.orders,0,1e7)))return false;
  if(!Object.entries(w.halls).every(([k,v])=>Object.hasOwn(REGIONS,k)&&v&&n(v.level,0,3)&&n(v.due,0,1e7)&&(v.level<3||v.due===0)))return false;
  if(!w.firms.every(r=>r&&n(r.cash,-1000000,100000000)&&n(r.staff,1,12)&&n(r.presses,1,5)&&n(r.price,82,118)&&n(r.share,5,45)&&typeof r.owned==='boolean'&&n(r.review,0,1e7)&&n(r.revenue,0,1e12)&&n(r.costs,0,1e12)))return false;
@@ -147,12 +148,12 @@ function worldForeignOffers(g,site){
  });
 }
 function worldSettle(g,site,job){
- const spec=BY_ORDER[job.spec],w=worldState(g);if(!w||!spec?.foreignMarket||job.fxResult)return;
+ const spec=BY_ORDER[job.spec],w=worldState(g);if(!w||!spec?.foreignMarket||job.fxResult||!WORLD_MARKETS.some(m=>m.id===spec.foreignMarket)||!Number.isFinite(spec.foreignRate)||spec.foreignRate<=0)return;
  const rate=worldFx(g,spec.foreignMarket),ratio=Math.max(.85,Math.min(1.15,rate/spec.foreignRate)),old=job.price;
  job.price=moneyRound(old*ratio);job.fxResult={rate,amount:moneyRound(job.price-old)};
  if(w.market[spec.foreignMarket])w.market[spec.foreignMarket].orders++;
 }
-function worldProperty(site){return Math.max(0,Math.min(3,Number(site.livingHall)||0))}
+function worldProperty(site){return Math.max(0,Math.min(3,Math.floor(Number(site.livingHall)||0)))}
 function worldActions(g,site){
  const w=worldState(g);if(!g.living?.enabled)return [];
  const day=sameDay(g.t),h=w?.halls[site.id]??{level:worldProperty(site),due:0},s=w?.season??{completed:0,prestige:0};
@@ -478,7 +479,7 @@ function newOrder(g,site,id,percent=100,custom=null) {
   if(!spec) return null;
   const market=competition(g,site,spec.p);
   const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0))*livingPrice(g,site);
-  if(Math.round(spec.budget*percent/100)>ceiling) return null;
+  if(![90,95,100,105,110].includes(percent)||!Number.isFinite(ceiling)||Math.round(spec.budget*percent/100)>ceiling) return null;
   const price=Math.round(offerPrice(spec,percent)*(typeof Career==="undefined"?1:Career.salesFactor()));
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}
   const job={ id:g.shop.next++, spec:id, price, day:g.t, due:g.t+HOUR*spec.hours, phase:'preflight', task:null,
@@ -978,12 +979,11 @@ function automaticSales(g,site) {
   const openPresses=fleet.filter(press=>!press.reserved);
   const siteReserve=siteFixed(site)+wageBill(site,g.t);
   const cashAvailable=spendingRoom(g)-siteReserve;
-  const offer=offers.find(spec=>prepressBudget(spec).cost<cashAvailable&&openPresses.some(press=>pressSupports(spec,press.model)))??
-    offers.find(spec=>partnerOrderBudget(g,site,spec).required<=cashAvailable);
+  const viable=offers.filter(spec=>prepressBudget(spec).cost<cashAvailable&&openPresses.some(press=>pressSupports(spec,press.model))||partnerOrderBudget(g,site,spec).required<=cashAvailable);
   if(orderBufferUsed(site)>=orderBufferCapacity(site))return;
-  if(!offer)return;
   const prior=g.shop.selected[site.id];
-  const job=newOrder(g,site,offer.id,100);
+  let job,offer;
+  for(const candidate of viable){for(const bid of [100,95,90]){if(offerPrice(candidate,bid)<partnerOrderBudget(g,site,candidate).total*1.08&&!openPresses.some(p=>pressSupports(candidate,p.model)))continue;job=newOrder(g,site,candidate.id,bid);if(job){offer=candidate;break;}}if(job)break;}
   if(!job)return;
   if(prior!=null)g.shop.selected[site.id]=prior;
   const level=learnedSkill(rep,'sales');
@@ -1373,7 +1373,7 @@ function rememberCustomer(site,job){
  if(list.length>200)list.sort((a,b)=>b.last-a.last).splice(200);
 }
 function settleInvoice(g,site,job) {
-  if(job.phase==='paid'||job.phase==='cancelled')return false;
+  if(!job||job.phase!=='invoice'||!site.shop.jobs.includes(job)||!Number.isFinite(job.price)||job.price<0)return false;
   worldSettle(g,site,job);
   book(g,'orderRevenue',job.price,site);
   job.phase='paid';

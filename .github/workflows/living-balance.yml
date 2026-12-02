@@ -13,7 +13,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        days: [30, 90, 365]
+        include:
+          - {days: 30, seed: 13}
+          - {days: 90, seed: 13}
+          - {days: 365, seed: 13}
+          - {days: 30, seed: 57}
+          - {days: 90, seed: 57}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -22,5 +27,5 @@ jobs:
         env:
           BALANCE_LIVING: '1'
           BALANCE_DAYS: ${{ matrix.days }}
-          BALANCE_SEEDS: '13'
+          BALANCE_SEEDS: ${{ matrix.seed }}
         run: node tests/native-strategy-balance.mjs
