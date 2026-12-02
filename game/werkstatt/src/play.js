@@ -312,6 +312,15 @@ function showSave() {
 }
 
 function opsText(de,en){return Career.language()==='en'?en:de}
+function characterPanel(){
+ const t=opsText,ch=Career.characterBrief(),f=ch.factors;
+ const pct=v=>((v-1)*100>=0?'+':'')+Math.round((v-1)*100)+'%';
+ const metric=(de,en,value)=>stat(t(de,en),value);
+ const classes=ch.classes.map(x=>'<article class="card stack"><strong>'+safe(x.name)+'</strong><p>'+safe(x.description)+'</p>'+button('director-character','class-'+x.id,t('Charakter wählen','Choose character'),{primary:true,disabled:!x.enabled})+'</article>').join('');
+ const ranks=ch.stats.map(x=>'<article class="card stack"><strong>'+safe(x.name)+' · '+x.rank+'/5</strong><progress max="5" value="'+x.rank+'" aria-label="'+safe(x.name)+'"></progress><p>'+safe(x.description)+'</p>'+button('director-character','rank-'+x.id,t('Attribut steigern','Upgrade attribute'),{disabled:!x.enabled})+'</article>').join('');
+ return '<section class="card stack" data-no-translate><h3>'+t('Dein Charakter · Geschäftsführung','Your character · executive')+'</h3><strong>'+safe(ch.name)+'</strong><p>'+t('Deine Persönlichkeit verändert die echte Wirtschaftssimulation. Ein Charakter pro Karriere; die Klassenwahl ist dauerhaft. Bestehende Karrieren starten neutral.','Your personality changes the actual economy. One character per career; class selection is permanent. Existing careers start neutral.')+'</p><div class="stats">'+metric('Charakterpunkte frei','Character points available',ch.points)+metric('Belastung','Stress',ch.stress+'/100')+'</div><progress max="100" value="'+ch.stress+'" aria-label="'+t('Belastung','Stress')+'"></progress><p>'+t('Ab 35 Belastung sinkt die Leistungsfähigkeit. Überstunden und Krisen erhöhen die Belastung; Erholungstage, ruhige Tage und Disziplin senken sie. Je 500 Karriere-XP entsteht ein separater Charakterpunkt (max. 18).','Above 35 stress, performance falls. Overtime and crises increase stress; rest days, quiet days and discipline reduce it. Every 500 career XP earns a separate character point (max. 18).')+'</p>'+
+ (ch.classId?'<div class="stats">'+metric('Kapazität','Capacity',pct(f.capacity))+metric('Verschleiß','Wear',pct(f.wear))+metric('Material','Materials',pct(f.supplies))+metric('Fixkosten','Fixed costs',pct(f.fixed))+metric('Personal','Payroll',pct(f.payroll))+metric('Zinsen','Interest',pct(f.interest))+metric('Vertrieb','Sales',pct(f.sales))+metric('Prepress-Zeit','Prepress time',pct(f.studio))+metric('Ausschussfaktor','Waste factor',pct(f.quality))+metric('Auditpunkte','Audit points',(f.audit>=0?'+':'')+f.audit)+metric('Krisenkosten','Crisis costs',pct(f.crisis))+'</div><h4>'+t('Attribute entwickeln','Develop attributes')+'</h4><div class="cards">'+ranks+'</div>':'<div class="cards">'+classes+'</div>')+'</section>';
+}
 function planningForecast(site,d){
  const t=opsText;let cursor=g.t;
  const rows=d.rows.slice(0,20).map(row=>{
@@ -410,7 +419,7 @@ function presentHeader(site) {
     stat('Standorte',String(g.sites.length))+stat('Beschäftigte',String(g.sites.reduce((sum,branch)=>sum+branch.people.length,0)))+
     stat('Versand aus Lager',number(g.shipped)));
   el('site-title').textContent=meta.name;
-  mount('career-hud',careerHUD());
+  mount('career-hud',careerHUD()+'<div data-no-translate>'+button('tab','career',opsText('Charakter: ','Character: ')+Career.characterBrief().name,{css:'small'})+'</div>');
   mount('command-center',renderCommandCenter(site));
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
@@ -753,7 +762,7 @@ function render(force=false) {
     const typing=control&&el('other-pane').contains(control)&&/INPUT|SELECT/.test(control.tagName);
     if(force||!typing) {
       const [title,detail]=headlines[pane];
-      mount('other-pane',(pane==='layout'?'':heading(title,detail))+screens[pane](site));
+      mount('other-pane',(pane==='layout'?'':heading(title,detail))+(pane==='career'?characterPanel():'')+screens[pane](site));
     }
     if(pane==='warehouse') refreshQuote();
   }
@@ -1167,6 +1176,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
+    case 'director-character': if(!String(key).startsWith('class-')||confirm(opsText('Diese Charakterklasse dauerhaft für diese Karriere wählen?','Choose this character class permanently for this career?')))Career.decide('character',key);break;
     case 'director-keystone': case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
     case 'studio-event': resolveStudioEvent(g,site);break;
     case 'studio-start': studioStart(g,site,Number(key));break;
