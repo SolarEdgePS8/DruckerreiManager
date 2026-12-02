@@ -443,7 +443,12 @@ function presentHeader(site) {
     stat('Standorte',String(g.sites.length))+stat('Beschäftigte',String(g.sites.reduce((sum,branch)=>sum+branch.people.length,0)))+
     stat('Versand aus Lager',number(g.shipped)));
   el('site-title').textContent=meta.name;
-  mount('career-hud',careerHUD()+'<div class="character-hud" data-no-translate>'+characterPortrait(Career.characterBrief().classId,true)+button('tab','career',opsText('Charakter: ','Character: ')+Career.characterBrief().name,{css:'small'})+'</div>');
+  mount('career-hud',careerHUD());
+  const character=Career.characterBrief(),progress=Career.progress(),t=opsText;
+  const portrait=characterPortrait(character.classId,true)||'<span class="character-avatar-placeholder" aria-hidden="true">?</span>';
+  const label=character.classId?safe(character.name):t('Charakter wählen','Choose character');
+  const points=character.points+' '+t('Attributpunkte','attribute points');
+  mount('character-quick','<div class="character-hud" data-no-translate>'+button('tab','career',portrait+'<span class="character-quick-name"><strong>'+label+'</strong><small>'+t('Stufe','Level')+' '+progress.level+' · '+points+'</small></span><span class="character-quick-open" aria-hidden="true">›</span>',{css:'character-quick-button'+(character.points>0?' character-points-ready':'')})+'</div>');
   mount('command-center',renderCommandCenter(site));
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));

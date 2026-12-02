@@ -14,6 +14,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const ctx=await b.newContext(opts),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const tap=async(sel)=>p.locator(sel).first().tap();
  await p.goto(url);await tap('[data-act=new]');await p.locator('#new-form input').fill('Mobile QA');await tap('#new-form button');await tap('[data-act=rent-first][data-key=hafen]');
+ const quick=p.locator('#character-quick .character-quick-button');assert(await quick.isVisible());assert.match(await quick.innerText(),/Charakter wählen/);await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.locator('.character-panel').isVisible());
  const nav=p.locator('#mobile-nav');assert(await nav.isVisible(),name+' dock visible');const rect=await nav.boundingBox(),v=p.viewportSize();assert(rect.y+rect.height<=v.height+1);assert(rect.width<=v.width+1);
  for(const button of await nav.locator('button').all()){const r=await button.boundingBox();assert(r.width>=44&&r.height>=44,name+' dock touch target');}
  assert(await p.evaluate(()=>document.querySelector('.station-panel').getBoundingClientRect().top<document.querySelector('.factory').getBoundingClientRect().top));
@@ -39,6 +40,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
    await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
    await p.screenshot({path:shotDir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
    assert(await nav.isVisible());
+   const chip=await quick.boundingBox();assert(chip&&chip.y>=-1&&chip.y+chip.height<=v.height+1,name+' character shortcut inside viewport');
    const dock=await nav.boundingBox();assert(dock&&dock.y>=0&&dock.y+dock.height<=v.height+1,name+' dock viewport');
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
@@ -55,9 +57,9 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  await tap('#mobile-nav [data-key=career]');assert.equal(await p.locator('.character-class .character-portrait').count(),6);assert.match(await p.locator('.character-panel h3').innerText(),/Your character/);
  for(const card of await p.locator('.character-class').all()){const r=await card.locator('button').boundingBox();assert(r&&r.height>=44&&r.width>=44,name+' character touch target');}
  p.once('dialog',d=>d.dismiss());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),null);
- p.once('dialog',d=>d.accept());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-identity .character-portrait').count(),1);assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' character overflow');
+ p.once('dialog',d=>d.accept());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-identity .character-portrait').count(),1);assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert.match(await quick.innerText(),/Level/);assert.match(await quick.innerText(),/attribute points/);await tap('#mobile-nav [data-key=hall]');await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' character overflow');
  assert.equal(await p.locator('.character-attribute').count(),6);assert(await p.locator('.character-stress progress').isVisible());assert.match(await p.locator('.character-help').innerText(),/No points available/);assert.equal(await p.locator('.character-attribute button:disabled').count(),6);await tap('.character-effects summary');assert.equal(await p.locator('.character-effects').evaluate(el=>el.open),true);assert.equal(await p.locator('.character-effect').count(),11);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' expanded character effects overflow');
- await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);
+ await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert.equal(await p.locator('#character-quick .character-portrait-small').count(),1);
  assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
  }finally{await b.close()}
  }
@@ -65,6 +67,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const desktop=await chromium.launch();try{
   const p=await desktop.newPage(opts),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(url);await p.locator('[data-act=new]').click();await p.locator('#new-form input').fill('Desktop QA');await p.locator('#new-form button').click();await p.locator('[data-act=rent-first][data-key=hafen]').click();
+  const chip=p.locator('#character-quick .character-quick-button');assert(await chip.isVisible());await chip.click();assert.equal(await p.evaluate(()=>pane),'career');
   const dir='qa-artifacts/'+profile;fs.mkdirSync(dir,{recursive:true});
   for(const key of ['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money']){
    await p.locator('#journey-select').selectOption(key);assert.equal(await p.evaluate(()=>pane),key);
