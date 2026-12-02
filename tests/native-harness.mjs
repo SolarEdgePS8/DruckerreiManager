@@ -9,7 +9,7 @@ export function simulation(saved){
   if(!nodes.has(id))nodes.set(id,{style:{},textContent:'',value:'',addEventListener(){},replaceChildren(){}});
   return nodes.get(id);
  };
- const ctx=vm.createContext({console,assert,document:{getElementById:element,querySelector:element,createElement:()=>({})},
+ const ctx=vm.createContext({console,assert,TextEncoder,TextDecoder,btoa,atob,document:{getElementById:element,querySelector:element,createElement:()=>({})},
   localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},readSave:()=>JSON.parse(store.get(key))});
  const run=code=>vm.runInContext(code,ctx);
  for(const name of ['model','studio','orders','floorplan'])run(fs.readFileSync(new URL('../game/werkstatt/src/'+name+'.js',import.meta.url),'utf8'));

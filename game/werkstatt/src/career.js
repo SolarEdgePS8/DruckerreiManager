@@ -1,3 +1,53 @@
+// SAVE CODEC START
+// Bounded lossless UTF-8 LZ format. Tokens 0..127: literal length 1..128;
+// tokens 128..255: match length 4..131 followed by 16-bit backwards offset.
+// Plain v1 saves remain readable. CRC-32 detects accidental corruption, not cheating.
+const SaveCodec=(()=>{
+ const MAX_RAW=32*1024*1024,MAX_CLOUD=3900000,MAX_FILE=MAX_RAW+1024,THRESHOLD=128*1024,FORMAT='lz-utf8-v1';
+ const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
+ const table=Uint32Array.from({length:256},(_,n)=>{for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);return n>>>0});
+ function crc(a){let n=0xffffffff;for(const b of a)n=(n>>>8)^table[(n^b)&255];return ((n^0xffffffff)>>>0).toString(16).padStart(8,'0')}
+ function compress(a){
+  const out=new Uint8Array(a.length+Math.ceil(a.length/128)+16),last=new Int32Array(65536);last.fill(-1);
+  let p=0,o=0,start=0;
+  const h=i=>Math.imul((a[i]<<16)|(a[i+1]<<8)|a[i+2],2654435761)>>>16;
+  function flush(end){while(start<end){const n=Math.min(128,end-start);out[o++]=n-1;out.set(a.subarray(start,start+n),o);o+=n;start+=n}}
+  while(p+3<a.length){
+   const key=h(p),prev=last[key];last[key]=p;
+   let n=0,dist=p-prev;
+   if(prev>=0&&dist<=65535){const limit=Math.min(131,a.length-p);while(n<limit&&a[prev+n]===a[p+n])n++}
+   if(n>=4){flush(p);out[o++]=128|(n-4);out[o++]=dist&255;out[o++]=dist>>>8;
+    for(let i=p+1;i<p+n&&i+3<a.length;i++)last[h(i)]=i;
+    p+=n;start=p;
+   }else{p++;if(p-start===128)flush(p)}
+  }
+  flush(a.length);return out.subarray(0,o);
+ }
+ function base64(a){let s='';for(let i=0;i<a.length;i+=16384)s+=String.fromCharCode(...a.subarray(i,i+16384));return btoa(s)}
+ function unpack(state){
+  if(!state||typeof state!=='object'||!Object.hasOwn(state,'encoding'))return state;
+  if(state.v!==1||state.encoding!==FORMAT||!Number.isSafeInteger(state.rawBytes)||state.rawBytes<2||state.rawBytes>MAX_RAW||typeof state.data!=='string'||state.data.length>Math.ceil(MAX_RAW/3)*4+1024||typeof state.crc32!=='string'||!/^[0-9a-f]{8}$/.test(state.crc32))throw Error('Invalid compressed save');
+  const input=atob(state.data),out=new Uint8Array(state.rawBytes);let p=0,o=0;
+  while(p<input.length){const tag=input.charCodeAt(p++),n=tag<128?tag+1:(tag&127)+4;
+   if(o+n>out.length)throw Error('Compressed save overflow');
+   if(tag<128){if(p+n>input.length)throw Error('Truncated literal');for(let i=0;i<n;i++)out[o++]=input.charCodeAt(p++)}
+   else{if(p+2>input.length)throw Error('Truncated match');const dist=input.charCodeAt(p++)|(input.charCodeAt(p++)<<8);if(dist<1||dist>o)throw Error('Invalid match');for(let i=0;i<n;i++){out[o]=out[o-dist];o++}}
+  }
+  if(o!==out.length||crc(out)!==state.crc32)throw Error('Corrupt compressed save');
+  const result=JSON.parse(dec.decode(out));if(!result||result.v!==1||Object.hasOwn(result,'encoding'))throw Error('Invalid decoded save');return result;
+ }
+ function pack(state){
+  const raw=JSON.stringify(state);if(typeof raw!=='string')throw Error('Invalid save');
+  const a=enc.encode(raw);if(a.length>MAX_RAW)throw Error('Save exceeds 32 MiB decoded limit');
+  if(a.length<THRESHOLD)return state;
+  const data=base64(compress(a)),envelope={v:1,encoding:FORMAT,rawBytes:a.length,crc32:crc(a),data};
+  return JSON.stringify(envelope).length<a.length?envelope:state;
+ }
+ function stringify(state){return JSON.stringify(pack(state))}
+ function cloud(state){const packed=pack(state);if(enc.encode(JSON.stringify(packed)).length>MAX_CLOUD){const e=Error('Cloud save exceeds size limit');e.saveSize=true;throw e}return packed}
+ return {pack,unpack,stringify,cloud,MAX_RAW,MAX_FILE,MAX_CLOUD};
+})();
+// SAVE CODEC END
 const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT
 const Career=(()=>{
 const VERSION=1, LEGACY_KEY="druckereimanager-alpha-v1", PROFILES_KEY=LEGACY_KEY+"-profiles", ACTIVE_KEY=LEGACY_KEY+"-active";let KEY=LEGACY_KEY,profile="guest",profiles=[],zoom=0;const fmt=n=>Math.round(n).toLocaleString(lang==="de"?"de-DE":"en-GB")+" €", $=id=>document.getElementById(id);
@@ -191,6 +241,7 @@ function milestoneProgress(key){const m=milestoneMeta[key];if(!m)return null;ret
 function progress(){const level=levelInfo(s),ranks=totalRanks(s),next=Object.keys(milestoneMeta).filter(k=>!s.trophies.includes(k)).map(k=>({key:k,...milestoneProgress(k)})).sort((a,b)=>b.value/b.target-a.value/a.target)[0]||null;const active=focusPaths.find(p=>p.id===s.focus);return {...level,focusName:active?tr(active.de,active.en):null,xp:s.xp,points:points(),owned:s.skills.length,skills:skillDefs.length,ranks,maxRanks:skillDefs.length*MAX_RANK,earned:s.trophies.length,trophies:trophyDefs.length,next};}
 const validInt=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
 function normalize(raw){
+ raw=SaveCodec.unpack(raw);
  if(!raw||raw.v!==VERSION||!(Number.isFinite(raw.cash)&&Math.abs(raw.cash)<=1e12)||!validInt(raw.day,1,1e7)||!validInt(raw.rep,0,100)||!validInt(raw.staff,0,10000)||!["done","revenue","costs","serial"].every(k=>validInt(raw[k],0,1e12))||!Array.isArray(raw.machines)||raw.machines.length!==3||!raw.machines.every(m=>m&&validInt(m.level,1,4)&&validInt(m.condition,15,100))||!Array.isArray(raw.jobs)||raw.jobs.length>8||!Array.isArray(raw.offers)||raw.offers.length>3||!Array.isArray(raw.log))throw Error("Invalid save");
  validateWorkshop(raw.workshop);
  const checkJob=(j,active)=>j&&validInt(j.id,1,raw.serial)&&validInt(j.machine,0,2)&&[...clients,...extraClients].some(c=>c[0]===j.client&&c[1]===j.name&&c[2]===j.machine)&&validInt(j.qty,1,1000000)&&validInt(j.value,1,1e9)&&validInt(j.cost,0,1e9)&&validInt(j.due,1,1e8)&&(!active||validInt(j.left,0,j.qty));
@@ -268,7 +319,7 @@ const profileKey=id=>id==="guest"?LEGACY_KEY:LEGACY_KEY+"-user-"+encodeURICompon
 const validName=name=>typeof name==="string"&&/^[\p{L}\p{N} _.-]{2,24}$/u.test(name)&&name===name.trim()&&!["guest","gast"].includes(name.toLowerCase());
 function readProfiles(){try{const raw=JSON.parse(localStorage.getItem(PROFILES_KEY));return Array.isArray(raw)?raw.filter(p=>p&&validName(p.name)&&typeof p.id==="string"&&p.id===p.name.toLocaleLowerCase("en-US")).slice(0,50):[]}catch(e){return []}}
 profiles=readProfiles();
-try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);const raw=JSON.parse(localStorage.getItem(KEY));if(raw)s=normalize(raw)}catch(e){if(localStorage.getItem(KEY))localStorage.setItem(KEY+"-recovery",localStorage.getItem(KEY));}
+try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);const raw=JSON.parse(localStorage.getItem(KEY));if(raw)s=normalize(raw)}catch(e){try{const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+"-recovery",old)}catch{}}
 function profileName(){return profile==="guest"?tr("Gast","Guest"):(profiles.find(p=>p.id===profile)?.name||profile)}
 function profileMessage(de,en){$("profilestatus").textContent=tr(de,en)}
 function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;let next;try{if(g)checkpoint();const raw=localStorage.getItem(profileKey(id));next=raw?normalize(JSON.parse(raw)):initial();if(!raw)next.lang=lang;save();if(!storageOk)throw Error("save failed");localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profil konnte nicht geladen werden.","Profile could not be loaded.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
@@ -277,7 +328,7 @@ function renderProfiles(){const el=$("profileselect");const options=[{id:"guest"
 
 lang=s.lang;
 let storageOk=true;
-function save(){try{s.lang=lang;localStorage.setItem(KEY,JSON.stringify(s));storageOk=true}catch(e){storageOk=false}scheduleCloud()}
+function save(){try{s.lang=lang;localStorage.setItem(KEY,SaveCodec.stringify(s));storageOk=true}catch(e){storageOk=false}scheduleCloud()}
 // CLOUD CLIENT START
 class CloudClient {
  constructor(config,request=(url,options)=>fetch(url,options)){if(!config||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.key))throw Error("Cloud not configured");this.config=config;this.request=request;this.session=null}
@@ -288,8 +339,8 @@ class CloudClient {
  async login(email,password){return this.sessionFrom(await (this.config.inviteAccounts===true&&!email.includes("@")?this.account({action:"login",username:email,password}):this.call("/auth/v1/token?grant_type=password","POST",{email,password})))}
  async account(body){return this.call("/functions/v1/game-account","POST",body)}
  async ensure(){if(!this.session)throw Error("Sign in first");if(this.session.expires_at<=Date.now()/1000+60){const old=this.session;try{this.sessionFrom(await this.raw("/auth/v1/token?grant_type=refresh_token","POST",{refresh_token:old.refresh_token},null))}catch(e){this.session=null;throw e}}}
- async read(){const rows=await this.call("/rest/v1/game_saves?select=state,revision,updated_at","GET",undefined,true);if(!Array.isArray(rows)||rows.length>1)throw Error("Invalid cloud data");return rows[0]||null}
- async write(state,revision){const rows=await this.call("/rest/v1/rpc/game_save_write","POST",{p_state:state,p_expected_revision:revision},true);if(!Array.isArray(rows)||rows.length!==1){const err=Error("Conflict");err.conflict=true;throw err}return rows[0]}
+ async read(){const rows=await this.call("/rest/v1/game_saves?select=state,revision,updated_at","GET",undefined,true);if(!Array.isArray(rows)||rows.length>1)throw Error("Invalid cloud data");return rows[0]?{...rows[0],state:SaveCodec.unpack(rows[0].state)}:null}
+ async write(state,revision){const rows=await this.call("/rest/v1/rpc/game_save_write","POST",{p_state:SaveCodec.cloud(state),p_expected_revision:revision},true);if(!Array.isArray(rows)||rows.length!==1){const err=Error("Conflict");err.conflict=true;throw err}return rows[0]}
  async logout(){const token=this.session?.access_token;this.session=null;if(token)try{await this.raw("/auth/v1/logout","POST",undefined,token)}catch(e){}}
 }
 // CLOUD CLIENT END
@@ -302,7 +353,7 @@ function inviteStart(mode){if(!cloud?.config.inviteAccounts||cloudBusy)return;in
 function inviteCancel(){inviteMode="";for(const id of ["newrecovery","invitecode","recoverycode","cloudpassword"])$(id).value="";$("recoveryconfirmed").checked=false;cloudUI()}
 async function inviteSubmit(){if(!inviteMode||cloudBusy||!$("recoveryconfirmed").checked)return;const username=$("cloudemail").value.trim().toLowerCase(),password=$("cloudpassword").value,newRecovery=$("newrecovery").value,mode=inviteMode,code=$(mode==="register"?"invitecode":"recoverycode").value.trim().toLowerCase();if(!/^[a-z0-9][a-z0-9_-]{2,23}$/.test(username)||password.length<12||password.length>128||!/^[a-f0-9]{64}$/.test(code)){cloudStatus("Benutzername, Passwort oder Code ungültig.","Invalid username, password or code.");return}cloudBusy=true;cloudUI();try{await cloud.account({action:mode,username,password,newRecovery,...(mode==="register"?{invite:code}:{recovery:code})});inviteCancel();cloudStatus(mode==="register"?"Konto angelegt. Jetzt anmelden.":"Passwort geändert. Jetzt anmelden.",mode==="register"?"Account created. Sign in now.":"Password changed. Sign in now.")}catch(e){cloudStatus("Vorgang nicht bestätigt. Bewahre beide Codes auf. Prüfe den Benutzernamen oder kontaktiere den Betreiber; ein Code kann bereits verbraucht sein.","Operation not confirmed. Keep both codes. Check the username or contact the administrator; a code may already have been consumed.")}finally{$("cloudpassword").value="";cloudBusy=false;cloudUI()}}
 function stopCloudAuto(){cloudAuto=false;cloudBound=null;cloudLast="";if(cloudTimer!==null&&typeof clearTimeout==="function")clearTimeout(cloudTimer);cloudTimer=null}
-function cloudError(e){if(e.conflict){stopCloudAuto();cloudRevision=null;cloudStatus("Konflikt: Ein anderes Gerät hat gespeichert. Erneut anmelden und Cloud-Stand laden. Lokaler Stand bleibt erhalten.","Conflict: Another device saved. Sign in again and load the cloud save. Your local save is unchanged.")}else{stopCloudAuto();cloudStatus("Cloud-Verbindung oder Anmeldung fehlgeschlagen. Lokaler Stand bleibt erhalten.","Cloud connection or sign-in failed. Your local save is unchanged.")}}
+function cloudError(e){if(e.saveSize){stopCloudAuto();cloudStatus("Cloud-Speicherlimit erreicht. Bitte Spielstand als Datei exportieren. Lokaler Stand bleibt erhalten.","Cloud save size limit reached. Export a save file. Your local save is unchanged.")}else if(e.conflict){stopCloudAuto();cloudRevision=null;cloudStatus("Konflikt: Ein anderes Gerät hat gespeichert. Erneut anmelden und Cloud-Stand laden. Lokaler Stand bleibt erhalten.","Conflict: Another device saved. Sign in again and load the cloud save. Your local save is unchanged.")}else{stopCloudAuto();cloudStatus("Cloud-Verbindung oder Anmeldung fehlgeschlagen. Lokaler Stand bleibt erhalten.","Cloud connection or sign-in failed. Your local save is unchanged.")}}
 async function cloudAuth(register){if(!cloud||cloudBusy||register&&cloud.config.registrationEnabled!==true)return;const email=$("cloudemail").value.trim(),password=$("cloudpassword").value,name=$("cloudname").value.trim().normalize("NFC");if(!email||!password||(register&&(!validName(name)||password.length<12))){cloudStatus("E-Mail und Passwort erforderlich; bei Registrierung gültiger Spielername und mindestens 12 Zeichen Passwort.","Email and password required; registration needs a valid player name and at least 12 password characters.");return}cloudBusy=true;stopCloudAuto();cloudRevision=null;cloudUI();try{if(register){const active=await cloud.signup(email,password,name);if(!active){cloudStatus("Prüfe deine E-Mail zur Bestätigung und melde dich danach an.","Check your email to confirm, then sign in.");return}}else await cloud.login(email,password);const remote=await cloud.read();cloudRevision=remote?.revision||0;cloudStatus("Angemeldet. Cloud-Stand laden oder lokalen Spielstand bewusst hochladen.","Signed in. Load the cloud save or explicitly upload the local save.")}catch(e){cloudError(e)}finally{$("cloudpassword").value="";cloudBusy=false;cloudUI()}}
 async function cloudPull(){if(!cloud?.session||cloudBusy)return;if(!confirm(tr("Cloud-Stand in dieses lokale Profil laden? Lokaler Stand wird ersetzt.","Load cloud save into this local profile? The local save will be replaced.")))return;cloudBusy=true;const key=KEY,localBefore=JSON.stringify(s);stopCloudAuto();cloudUI();try{const remote=await cloud.read();cloudRevision=remote?.revision||0;if(!remote){cloudStatus("Noch kein Cloud-Spielstand vorhanden.","No cloud save exists yet.");return}const next=normalize(remote.state);if(key!==KEY||JSON.stringify(s)!==localBefore)throw Error("Local state changed during load");s=next;lang=s.lang;selected=0;cloudBound=KEY;cloudLast=JSON.stringify(s);restore();cloudStatus("Cloud-Spielstand geladen.","Cloud save loaded.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI()}}
 async function cloudPush(automatic=false){if(!cloud?.session||cloudBusy||cloudRevision===null)return;if(automatic&&(!cloudAuto||cloudBound!==KEY))return;if(!automatic&&cloudBound!==KEY&&cloudRevision>0&&!confirm(tr("Vorhandenen Cloud-Spielstand mit diesem lokalen Profil ersetzen?","Replace the existing cloud save with this local profile?")))return;const key=KEY,state=JSON.stringify(s),expected=cloudRevision;if(automatic&&state===cloudLast)return;cloudBusy=true;cloudUI();try{const row=await cloud.write(JSON.parse(state),expected);cloudRevision=row.revision;if(key===KEY){cloudBound=key;cloudLast=state}cloudStatus("Cloud-Spielstand gespeichert.","Cloud save saved.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI();scheduleCloud()}}
@@ -317,11 +368,11 @@ function overhead(){return Math.round(managementOverhead()*(450+s.staff*165)*(1-
 function hireprice(){return Math.round(1400*(1-bonus("people",.15)))}
 function status(de,en){$("savestatus").textContent=tr(de,en)}
 function slotKey(){return profile==="guest"?LEGACY_KEY+"-slot":KEY+":slot"}
-function manualSave(){try{collect();s.lang=lang;localStorage.setItem(slotKey(),JSON.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
-function slotInfo(){$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=JSON.parse(localStorage.getItem(slotKey()));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
+function manualSave(){try{collect();s.lang=lang;localStorage.setItem(slotKey(),SaveCodec.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
+function slotInfo(){$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=SaveCodec.unpack(JSON.parse(localStorage.getItem(slotKey())));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
 function loadSlot(){try{const raw=localStorage.getItem(slotKey());if(raw){const next=normalize(JSON.parse(raw));if(confirm(tr("Manuellen Spielstand laden?","Load manual save?"))){speed=0;s=next;lang=s.lang;selected=0;restore();status("Spielstand geladen.","Save loaded.")}}}catch(e){status("Ungültiger Spielstand.","Invalid save.")}}
-function exportSave(){collect();s.lang=lang;const data=JSON.stringify(s,null,2);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
-async function importSave(file){try{if(!file||file.size>1000000)throw Error("Invalid file");const next=normalize(JSON.parse(await file.text()));if(!confirm(tr("Aktuellen Spielstand ersetzen?","Replace current save?")))return false;s=next;lang=s.lang;selected=0;restore();status("Spielstand importiert.","Save imported.");return true}catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}}
+function exportSave(){collect();s.lang=lang;const packed=SaveCodec.pack(s);const data=packed===s?JSON.stringify(s):JSON.stringify(packed);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
+async function importSave(file){try{if(!file||file.size>SaveCodec.MAX_FILE)throw Error("Invalid file");const next=normalize(JSON.parse(await file.text()));if(!confirm(tr("Aktuellen Spielstand ersetzen?","Replace current save?")))return false;s=next;lang=s.lang;selected=0;restore();status("Spielstand importiert.","Save imported.");return true}catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}}
 function spend(n){if(s.mgmt.fired||s.cash<n){note("Nicht genügend Kapital.","Insufficient funds.");return false}s.cash-=n;s.costs+=n;s.dayCosts+=n;return true}
 function businessAction(action){if(s.mgmt.fired)return false;if(s.cash<0&&action!=="loan")return false;
  if(action==="loan"&&s.debt<=40000){s.debt+=10000;s.cash+=10000;note("Kredit aufgenommen: 10.000 €","Loan taken: €10,000")}

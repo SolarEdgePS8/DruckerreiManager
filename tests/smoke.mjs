@@ -2,6 +2,7 @@ import {simulation} from './native-harness.mjs';
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import './cloud-client.mjs';
+import './large-saves.mjs';
 import '../game/werkstatt/tests/model.cjs';
 assert.equal(fs.readFileSync('game/index.html','utf8').replaceAll('werkstatt/',''),fs.readFileSync('game/werkstatt/index.html','utf8'),'ZIP game is the canonical HTML for the release bundle');
 const run=simulation();
