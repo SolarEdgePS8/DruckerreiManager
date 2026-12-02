@@ -4,8 +4,10 @@ import {simulation} from './native-harness.mjs';
 const horizon=Number(process.env.BALANCE_DAYS||30);
 assert(Number.isInteger(horizon)&&horizon>=1&&horizon<=365);
 const seeds=(process.env.BALANCE_SEEDS||'13').split(',').map(Number);
+const modes=(process.env.BALANCE_MODES||'normal,hard,hardcore').split(',');const policies=(process.env.BALANCE_POLICIES||'deadline,value,short').split(',');
+assert(seeds.every(n=>Number.isSafeInteger(n)&&n>=0));assert(modes.every(m=>['normal','hard','hardcore'].includes(m)));assert(policies.every(p=>['deadline','value','short'].includes(p)));
 const metrics=[];
-for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const policy of ['deadline','value','short']){
+for(const seed of seeds)for(const mode of modes)for(const policy of policies){
  const run=simulation();
  const raw=JSON.parse(run(`
  Career.setMode('${mode}');start(newFounding('Balancing',${seed}));assert(rentFirstSite(g,'hafen'));ensureShop(g);

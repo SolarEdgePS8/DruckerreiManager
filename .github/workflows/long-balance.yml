@@ -1,0 +1,29 @@
+name: Long-horizon native balance
+on:
+  push:
+    branches: ['test/long-horizon-balance']
+    paths: ['.github/workflows/long-balance.yml','tests/native-strategy-balance.mjs']
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        days: [90, 365]
+        mode: [normal, hard, hardcore]
+        policy: [deadline, value, short]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Simulate native orders, staff, cash, XP and reload
+        env:
+          BALANCE_DAYS: ${{ matrix.days }}
+          BALANCE_MODES: ${{ matrix.mode }}
+          BALANCE_POLICIES: ${{ matrix.policy }}
+          BALANCE_SEEDS: '13'
+        run: node tests/native-strategy-balance.mjs
