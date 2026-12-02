@@ -1,0 +1,3 @@
+# Unified navigation
+
+One canonical navigation replaces the three overlapping global menus. All 13 areas, existing history stack and scroll restoration remain. On phones the fixed safe-area-aware bottom bar contains back/forward, current area selector, character shortcut and start/pause; landscape uses a single row. Desktop uses the same selector and history as a sticky toolbar. Contextual task links remain. A ResizeObserver reserves the measured navigation height. No simulation, persistence, cloud or encryption logic is changed. Browser regressions exercise all 13 areas, history restoration, touch hit-testing, both themes, languages and absence of duplicate global navigation. Release workflow is unchanged.

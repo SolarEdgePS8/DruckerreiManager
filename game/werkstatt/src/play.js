@@ -14,7 +14,6 @@ const mountCache=new Map();
 const referenceTheme=window.matchMedia('(prefers-color-scheme: dark)');
 let g=null, viewMode='menu', pane='hall', speed=0, autoSlot=null, task=null, saveMessage='', timer=null, hiddenAt=0;
 let regionFocus=null, themePreference=null;
-let detailOpen=false;
 // UI-only page history; never serialized in a save or shared between profiles.
 let journey=[], journeyIndex=-1, journeyOwner=null;
 let journeyScrollToken=0, journeyPointerScroll=null;
@@ -216,7 +215,6 @@ function showScreen(value) {
   el('play-view').hidden=viewMode!=='play';
   el('exit-view').hidden=viewMode!=='exit';
   el('game-head').hidden=viewMode!=='play';
-  el('mobile-nav').hidden=viewMode!=='play';
   if(viewMode==='play') {if(journeyOwner!==g||!journey.length){journeyOwner=g;journey=[{key:pane,y:0}];journeyIndex=0;}render(true);}
   else {journey=[];journeyIndex=-1;journeyOwner=null;}
   if(viewMode==='found')renderFoundation();
@@ -270,7 +268,7 @@ function switchDispatchMode(manual) {
 }
 function start(state,id=makeID(),away=0) {
   state.worldSeed??=makeWorldSeed();
-  g=state;Career.bind(state);g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;detailOpen=false;
+  g=state;Career.bind(state);g.founderSchedule=true;g.founderAssistance=true;ensureShop(g);for(const site of g.sites)if(site.people.length)site.shop.staffProduction??=true;autoSlot=id;speed=0;task=null;pane='hall';regionFocus=null;hiddenAt=0;
   restoreDispatchMode(g);
   selectedOperator=findSite()?.shop.founderRetired?null:0;
   view3D.clearMoves?.();
@@ -477,17 +475,11 @@ function presentHeader(site) {
   mount('command-center',renderCommandCenter(site));
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
-  el('detail-nav').hidden=!detailOpen;
-  el('detail-toggle').setAttribute('aria-expanded',String(detailOpen));
-  el('detail-toggle').textContent=detailOpen?'Verwaltung ▴':'Verwaltung ▾';
   el('site-list').hidden=g.sites.length<2;
   mount('site-list',g.sites.length<2?'':g.sites.map(branch=>'<button type="button" data-act="site" data-key="'+branch.id+'" aria-current="'+(branch===site)+'">'+REGIONS[branch.id].name+'</button>').join(''));
   document.querySelectorAll('[data-act=speed]').forEach(item=>item.setAttribute('aria-pressed',String(Number(item.dataset.key)===speed)));
   document.querySelectorAll('[data-act=dispatch-mode]').forEach(item=>item.setAttribute('aria-pressed',String((item.dataset.key==='manual')===g.playerDispatch)));
   document.querySelectorAll('.tabs button').forEach(item=>item.dataset.key===pane?item.setAttribute('aria-current','page'):item.removeAttribute('aria-current'));
-  const mobileLabels=Career.language()==='en'?{hall:'Floor',desk:'Orders',planning:'Plan',director:'Manage',career:'Career'}:{hall:'Halle',desk:'Aufträge',planning:'Plan',director:'Leitung',career:'Karriere'};
-  for(const node of document.querySelectorAll('[data-mobile-label]'))node.textContent=mobileLabels[node.dataset.mobileLabel];
-  el('mobile-nav').setAttribute('aria-label',Career.language()==='en'?'Quick navigation':'Schnellnavigation');
   el('mobile-pause').setAttribute('aria-pressed',String(speed===0));
   el('mobile-pause').setAttribute('aria-label',speed?(Career.language()==='en'?'Pause simulation':'Simulation pausieren'):(Career.language()==='en'?'Resume simulation':'Simulation starten'));
   el('mobile-speed-icon').textContent=speed?'Ⅱ':'▶';
@@ -833,8 +825,8 @@ function renderJourney(){
   if(select.dataset.lang!==lang){select.replaceChildren(...Object.entries(journeyNames).map(([key,names])=>new Option(names[en?1:0],key)));select.dataset.lang=lang;}
   select.value=pane;select.setAttribute('aria-label',en?'Choose area':'Bereich wechseln');
   el('journey-label').textContent=en?'Current area':'Aktueller Bereich';
-  el('journey-nav').setAttribute('aria-label',en?'Page history':'Seitenverlauf');
-  back.textContent=en?'← Back':'← Zurück';forward.textContent=en?'Forward →':'Weiter →';
+  el('journey-nav').setAttribute('aria-label',en?'Game navigation':'Spielnavigation');
+  back.textContent='←';forward.textContent='→';back.setAttribute('aria-label',en?'Back':'Zurück');forward.setAttribute('aria-label',en?'Forward':'Weiter');back.title=back.getAttribute('aria-label');forward.title=forward.getAttribute('aria-label');
   back.disabled=journeyIndex<=0;forward.disabled=journeyIndex>=journey.length-1;
 }
 function scrollToJourney(){
@@ -854,7 +846,6 @@ function switchPane(key,historyMove=false) {
       if(journey.length>50)journey.shift();journeyIndex=journey.length-1;
     }
   }
-  detailOpen=key in screens&&!['layout','career','director','studio','planning'].includes(key);
   pane=key;
   render(true);
   if(!historyMove)scrollToJourney();
@@ -898,6 +889,8 @@ el('journey-nav').addEventListener('pointercancel',()=>{journeyPointerScroll=nul
 for(const type of ['wheel','pointerdown','keydown'])window.addEventListener(type,()=>{journeyScrollToken++;journeyPointerScroll=null;},{passive:true,capture:true});
 const mastForJourney=document.querySelector('.mast');
 if(typeof ResizeObserver==='function'&&mastForJourney)new ResizeObserver(()=>document.documentElement.style.setProperty('--mast-height',mastForJourney.offsetHeight+'px')).observe(mastForJourney);
+const navigationForLayout=el('journey-nav');
+if(typeof ResizeObserver==='function'&&navigationForLayout)new ResizeObserver(()=>{if(navigationForLayout.offsetHeight)document.documentElement.style.setProperty('--navigation-height',navigationForLayout.offsetHeight+'px');}).observe(navigationForLayout);
 function advanceManual(role,key,operator=0) {
   if(operator===0&&findSite()?.shop.founderRetired)return;
   const site=findSite();
@@ -1003,7 +996,7 @@ document.addEventListener('click',event=>{
   if(act==='new'&&Career.resume())return;
   if(act==='load'){Career.accounts();return;}
   if(act==='save'){autosave();Career.accounts();return;}
-  if(g?.careerEnded&&viewMode==='play'&&!['menu','tab','detail-nav','theme','close','journey-back','journey-forward'].includes(act)){alertUser('Die Geschäftsführung wurde abberufen.');return;}
+  if(g?.careerEnded&&viewMode==='play'&&!['menu','tab','theme','close','journey-back','journey-forward'].includes(act)){alertUser('Die Geschäftsführung wurde abberufen.');return;}
   if(act==='theme') {
     themePreference=document.documentElement.dataset.theme==='dark'?'light':'dark';
     try { localStorage.setItem(THEME_KEY,themePreference); } catch {}
@@ -1103,9 +1096,6 @@ document.addEventListener('click',event=>{
       else if(routes[key])switchPane(routes[key]);
       return;
     }
-    case 'detail-nav':
-      detailOpen=!detailOpen;
-      break;
     case 'floor-open': selectFixture(site,key);switchPane('layout');return;
     case 'floor-select': selectFixture(site,key);break;
     case 'floor-clear': layoutTool.id=null;layoutTool.suggestion=null;break;
