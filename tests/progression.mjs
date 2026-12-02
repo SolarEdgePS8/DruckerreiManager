@@ -77,3 +77,5 @@ simulation(linkedSave)(`assert(Career.resume());assert(Career.brief().skills.fin
 const invalidHybrid=structuredClone(linkedSave);invalidHybrid.skillRanks['plate-logistics']=2;
 simulation(invalidHybrid)(`assert.equal(Career.progress().ranks,0);`);
 console.log('PASS cross-discipline prerequisites, matching focus, applied modifiers, dual trophy targets and save validation');
+
+import './character.mjs';
