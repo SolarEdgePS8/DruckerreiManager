@@ -8,6 +8,8 @@ Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsr
 
 Verbindlicher Arbeitsplan für die geplante fachliche Aufteilung, Modulgrenzen, Tests und stufenweise Veröffentlichung: [Architekturumbau und Releaseplan](docs/modular-architecture-roadmap-20261202.md). Status: Planung; noch kein struktureller Codeumbau. Bestehende Release-Gates und Save-Verträge bleiben erhalten.
 
+Phase 1A – [zentrale Testregistrierung](docs/core-test-registry.md): vollständiges Inventar, gemeinsamer Standard-Test-Runner für PR und Release, separate 13er-Wirtschaftsmatrix. CI-Abnahme noch erforderlich.
+
 ## Bestehende Spielstände
 
 Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral- und Werkguthaben sowie die Kredite zusammengeführt. Laufende Demo-Aufträge gehen mit Restmenge, Termin und vereinbartem Preis in die Auftragsliste. Druckmaschinen, Ausbaustufen, Personal, Fähigkeiten und Trophäen werden übernommen. Die Kennzeichnung im gespeicherten Stand verhindert eine zweite Gutschrift. Lokale Speicherplätze des eigenständigen ZIP-Spiels sind im Profildialog auswählbar.

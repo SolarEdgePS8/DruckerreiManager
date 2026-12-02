@@ -78,14 +78,13 @@ jobs:
           REQUESTED_SOURCE: ${{ inputs.source_sha }}
         run: node scripts/release-gate.mjs
 
-      - name: Validate release policy tests before build
-        run: node tests/release-policy.mjs
-
-      - name: Exact-source JavaScript and save compatibility
+      - name: Exact-source JavaScript syntax
         run: |
           set -euo pipefail
           find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
-          for test in character career-goals disasters save-safety large-saves; do node "tests/$test.mjs"; done
+
+      - name: Run complete registered deterministic suite
+        run: node scripts/run-tests.mjs --run
 
       - name: Validate release credentials are configured
         env:
@@ -96,24 +95,6 @@ jobs:
           set -euo pipefail
           [[ -n "$GAME_PASSWORD" ]] || { echo "::error::GAME_PASSWORD is missing"; exit 1; }
           [[ -n "$DEPLOY_TOKEN" ]] || { echo "::error::DEPLOY_TOKEN is missing"; exit 1; }
-
-      - name: Run 16 game smoke checks
-        run: node tests/smoke.mjs
-
-      - name: Tycoon simulation regression
-        run: node tests/tycoon.mjs
-
-      - name: CEO simulation regression
-        run: node tests/ceo.mjs
-
-      - name: Unified difficulty and production mechanics regression
-        run: node tests/modes.mjs
-
-      - name: Ranked career and mastery regression
-        run: node tests/progression.mjs
-
-      - name: Cloud client unit checks
-        run: node tests/cloud-client.mjs
 
       - name: Install pinned encryption tool
         run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.4 yargs@17.7.2
