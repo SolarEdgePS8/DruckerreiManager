@@ -36,9 +36,9 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profile/);
     assert.equal(await button('tab','hall').innerText(),'Factory floor');
     await p.locator('#account-close').click();
-    assert(await p.locator('.career-shortcut').count()>0);assert(await p.locator('.command-center').isVisible());assert.match(await p.locator('.command-title').innerText(),/Command centre/);await p.locator('.command-actions [data-key=planning]').first().click();assert(await p.locator('.plan-board').isVisible());await p.locator('.main-tabs [data-key=desk]').click();await p.locator('.dispatch-settings summary').click();await p.locator('[data-change=dispatch-policy]').selectOption('value');assert.equal(await p.evaluate(()=>dispatchPolicy(findSite())),'value');await p.locator('[data-change=dispatch-policy]').selectOption('deadline');await p.locator('.main-tabs [data-key=hall]').click();
+    assert(await p.locator('.career-shortcut').count()>0);assert(await p.locator('.command-center').isVisible());assert.match(await p.locator('.command-title').innerText(),/Command centre/);await p.locator('.command-actions [data-key=planning]').first().click();assert(await p.locator('.plan-board').isVisible());await p.locator('.main-tabs [data-key=desk]').click();await p.locator('#desk-pane .dispatch-settings summary').click();await p.locator('#desk-pane [data-change=dispatch-policy]').selectOption('value');assert.equal(await p.evaluate(()=>dispatchPolicy(findSite())),'value');await p.locator('#desk-pane [data-change=dispatch-policy]').selectOption('deadline');await p.locator('.main-tabs [data-key=hall]').click();
     assert(await p.locator('.career-hud').isVisible());assert(await p.locator('.career-hud progress').count()>=1);
-    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),65);assert.equal(await p.locator('.career-pips').count(),65);assert.equal(await p.locator('.career-trophy').count(),97); assert.equal(await p.locator('[data-act=director-focus]').count(),4);assert(await p.locator('.career-summary').isVisible());assert.equal(await p.locator('details[data-keep^=career-track-]').count(),4);await p.locator('details[data-keep=career-track-production] summary').click();assert(await p.locator('details[data-keep=career-track-production]').evaluate(el=>el.open)); // native order/workbench integration
+    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),105);assert.equal(await p.locator('.career-pips').count(),105);assert.equal(await p.locator('.career-trophy').count(),129); assert.equal(await p.locator('[data-act=director-focus]').count(),4);assert(await p.locator('.career-summary').isVisible());assert.equal(await p.locator('.legend-path').count(),8);await p.locator('.legend-path summary').first().click();assert(await p.locator('.legend-keystone').first().isVisible());assert.equal(await p.locator('details[data-keep^=career-track-]').count(),4);await p.locator('details[data-keep=career-track-production] summary').click();assert(await p.locator('details[data-keep=career-track-production]').evaluate(el=>el.open)); // native order/workbench integration
     for(const key of ['desk','layout','studio','director','career','machines','staff','warehouse','regions','market','money','hall']){
      if(!(await button('tab',key).count()))await button('detail-nav').click();
      await button('tab',key).click();
@@ -62,7 +62,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await button('director-biz','repay').click();assert.equal(await p.evaluate(()=>g.debt),0);
     await button('tab','studio').click();assert(await p.locator('.career-overview').isVisible());assert(await p.locator('.career-node').count()>=5);await button('studio-start','0').click();
     await p.locator('#game-head [data-act=speed][data-key="1"]').click();await p.waitForFunction(()=>g.t>0);
-    await p.locator('#navsaves').click();await p.locator('#manualsave').click();
+    await p.locator('#navsaves').click();assert(await p.locator('#savenow').isVisible());assert.match(await p.locator('#savenow').innerText(),/Jetzt speichern/);await p.locator('#savenow').click();assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);await p.locator('#manualsave').click();
     const downloading=p.waitForEvent('download');await p.locator('#exportsave').click();
     const file=JSON.parse(fs.readFileSync(await (await downloading).path(),'utf8'));
     assert.equal(file.workshop.cash,file.cash);assert.equal(file.mgmt.trust,95);assert(file.workshop.sites[0].studio.active);
@@ -104,7 +104,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     });
     assert.equal(snapshot.encoding,'lz-utf8-v1');assert.ok(snapshot.stored<1000000);
     assert.deepEqual(snapshot.state.workshop,expected.workshop);
-    assert.equal(snapshot.state.xp,expected.xp);assert.equal(snapshot.state.cash,expected.cash);
+    assert.equal(snapshot.state.xp,expected.xp);assert.equal(snapshot.state.cash,expected.cash);assert(await p.locator('#restoreprevious').isEnabled());assert.equal(await p.evaluate(()=>SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1:previous'))).workshop.name),expected.workshop.name);
     await p.locator('#manualsave').click();
     const bigDownload=p.waitForEvent('download');await p.locator('#exportsave').click();
     const exported=JSON.parse(fs.readFileSync(await (await bigDownload).path(),'utf8'));

@@ -232,7 +232,7 @@ function contractTerms(spec){return SERVICE_CONTRACTS[spec?.serviceContract]||nu
 function settleServiceContract(g,site,job,late){
  const spec=BY_ORDER[job.spec],terms=contractTerms(spec);if(!terms||job.serviceResult)return;
  const success=!late&&(spec.serviceContract==='quality'?job.quality?.pass&&!job.failed:spec.serviceContract==='reliable'?!job.failed:true);
- const amount=moneyRound(job.price*(success?terms.bonus:-terms.penalty));
+ const amount=moneyRound(job.price*(success?terms.bonus+(typeof Career!=='undefined'?Career.advancedBonus('service'):0):-terms.penalty));
  job.price=Math.max(0,moneyRound(job.price+amount));job.serviceResult={success:Boolean(success),amount};
  site.shop.reputation=Math.max(65,Math.min(120,site.shop.reputation+(success?1:-2)));
  orderEvent(g,site,job,success?'Servicevertrag erfüllt · Bonus '+amount+' €':'Servicevertrag verfehlt · Abzug '+(-amount)+' €');
@@ -293,7 +293,7 @@ function orderAvailable(g,site) {
     !site.shop.jobs.some(job=>job.spec===spec.id&&!['paid','cancelled'].includes(job.phase)));
 }
 function partnerPrice(g,site,spec) {
-  return moneyRound((22+spec.budget*.49)*REGIONS[site.id].quote*(site.shop.reputation>=105?.95:1));
+  return moneyRound((22+spec.budget*.49)*REGIONS[site.id].quote*(site.shop.reputation>=105?.95:1)*(typeof Career!=='undefined'?Career.advancedFactor('partner'):1));
 }
 const partnerDeposit=price=>moneyRound(price*.65);
 const dispatchFee=spec=>spec.pay?9:5;
@@ -443,7 +443,7 @@ function supplierQuote(g,site,sku,kind){
  const stock=STOCK[sku],terms=SUPPLIER_OPTIONS[kind];if(!stock||!terms)return null;
  const qty=stock.pack,cost=moneyRound(qty*stock.price*REGIONS[site.id].quote*marketPulse(g,site).materials*terms.factor);
  const actual=moneyRound(cost*(typeof Career!=='undefined'?Career.costFactor('supplies'):1));
- return {sku,kind,qty,cost,actual,due:g.t+terms.hours*HOUR};
+ return {sku,kind,qty,cost,actual,due:g.t+terms.hours*HOUR*(typeof Career!=='undefined'?Career.advancedFactor('supplytime'):1)};
 }
 function orderSupplies(g,site,sku,kind){
  const q=supplierQuote(g,site,sku,kind);if(!q||pendingSupplies(site).length>=12)return false;
