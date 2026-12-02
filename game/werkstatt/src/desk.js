@@ -22,7 +22,7 @@ function orderFlow(job) {
   }).join('')+'</ol>';
 }
 function offerMargin(spec,bid,cost) {
-  return 'Bei Fremdvergabe ca. '+signed(offerPrice(spec,bid)-cost)+' vor Fixkosten';
+  return 'Bei Fremdvergabe ca. '+signed(effectiveOfferPrice(g,findSite(),spec,bid)-cost)+' vor Fixkosten';
 }
 function serviceLabel(spec){
  const terms=contractTerms(spec);if(!terms)return '';
@@ -38,7 +38,7 @@ function orderCatalogue(site) {
     const budget=partnerOrderBudget(g,site,spec);
     const bid=orderBids.get(site.id+'/'+spec.id)??100;
     const local=competition(g,site,spec.p);
-    const options=[90,95,100,105,110].map(percent=>option(percent,money(offerPrice(spec,percent)),percent===bid)).join('');
+    const options=[90,95,100,105,110].map(percent=>option(percent,money(effectiveOfferPrice(g,site,spec,percent)),percent===bid)).join('');
     return '<article class="offer"><div><h3>'+safe(spec.client)+' · '+safe(spec.title)+'</h3><p>'+number(spec.copies)+' Stück · '+spec.size+' · '+spec.color+'</p><p>'+spec.briefing+'</p>'+pill(maps?'Druck im Haus möglich':'Druck im Partnerwerk')+(local.sale&&spec.p===local.specialty?pill('Konkurrenzpreisaktion','alert'):'')+(spec.repeat?pill('Stammkunde','live'):'')+serviceLabel(spec)+'<div class="offer-budget"><small data-offer-margin>'+offerMargin(spec,bid,budget.total)+'</small><small'+(budget.required>g.cash?' class="bad"':'')+'>'+money(budget.required)+' bis zur Rechnung nötig</small></div></div><div>'+
       selectChange('order-bid',spec.id,'Angebot',options)+'<small>'+spec.hours+' Spielstunden Lieferfrist</small><small>'+(spec.pay?'Zahlungsziel '+spec.pay+' h':'Zahlung bei Abholung')+'</small>'+(spec.publicOffer?'<small>Anfrage bis '+clock(spec.expiresAt)+'</small>':'')+
       button('order-new',spec.id,'Auftrag annehmen',{primary:true})+'</div></article>';

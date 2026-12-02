@@ -27,14 +27,14 @@ const STUDIO_TRACKS={
 function studioState(site){const s=site.studio??={skills:{prepress:0,esko:0,azure:0},completed:0,late:0,active:null,history:[]};s.resolved??=0;return s;}
 function careerStudioBonus(key){return typeof Career==='undefined'?1:Career.studioBonus(key);}
 function studioCost(event){return Math.round(STUDIO_EVENTS[event.id][2]*careerStudioBonus('incident'));}
-function studioDuration(s,row,route,g){const key={prepress:'preflight',esko:'ctp',azure:'approval'}[row.area];return (route===0?1.5:3.3)*(1-s.skills[row.area]*.1)*careerStudioBonus(key)/(g.careerRate||1)*(s.slowUntil>g.t?1.25:1);}
+function studioDuration(s,row,route,g,site){const key={prepress:'preflight',esko:'ctp',azure:'approval'}[row.area];return (route===0?1.5:3.3)*(1-s.skills[row.area]*.1)*careerStudioBonus(key)/(g.careerRate||1)*(s.slowUntil>g.t?1.25:1)*(typeof Career==='undefined'||!site?1:Career.disasterFactor('studio',site));}
 function studioRow(g,site){return STUDIO_CASES[studioState(site).completed%STUDIO_CASES.length];}
 function studioStart(g,site,route){
  const s=studioState(site),row=studioRow(g,site);
- if(s.active||![0,1].includes(route))return false;
+ if(s.active||![0,1].includes(route)||(typeof Career!=='undefined'&&Career.disasterBlocked(site,'preflight')))return false;
  const level=s.skills[row.area],cost=route===0?145:55;
  if(g.cash<cost)return false;
- const hours=studioDuration(s,row,route,g);
+ const hours=studioDuration(s,row,route,g,site);
  const rush=s.completed%3===2;
  s.active={id:row.id,route,end:g.t+hours*HOUR,deadline:g.t+(rush?2.5:4)*HOUR};
  book(g,'prepress',-cost,site);return true;
@@ -63,9 +63,10 @@ function resolveStudioEvent(g,site){
  book(g,'prepress',-price,site);s.event=null;s.nextEvent=g.t+8*HOUR;s.resolved=(s.resolved||0)+1;
  report(g,site,'Ersatzprozess freigegeben. Die Produktion läuft planmäßig.');return true;
 }
-function studioTick(g,site){
+function studioTick(g,site,dt=0){
  studioIncident(g,site);
  const s=site.studio,a=s?.active;
+ if(a&&typeof Career!=='undefined'&&Career.disasterBlocked(site,'preflight')){a.end+=dt;return;}
  if(!a||g.t<a.end)return;
  const row=STUDIO_CASES.find(r=>r.id===a.id),late=a.end>a.deadline;
  const pay=Math.round(row.fee*(late?.65:1)*careerStudioBonus('pay'));
@@ -80,7 +81,7 @@ function studioTrain(g,site,key){
  book(g,'prepress',-price,site);s.skills[key]++;return true;
 }
 function studioFactor(site,action,time){
- for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action);
+ for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action)*(typeof Career==='undefined'?1:Career.disasterFactor('studio',site));
  return 1;
 }
 const careerLabels={production:['Produktion','Production'],finance:['Finanzen','Finance'],management:['Betriebsleitung','Management'],prepress:['Druckvorstufe','Prepress']};
@@ -148,7 +149,7 @@ function renderStudio(site){
  const s=studioState(site),row=studioRow(g,site),a=s.active,d=Career.brief();
  const card=(title,body)=>'<article class="card stack"><h3>'+title+'</h3>'+body+'</article>';
  const route=a?'<p>'+row.routes[a.route]+' · noch '+timeLeft(a.end-g.t)+'</p>':
- '<p>Honorar '+money(Math.round(row.fee*careerStudioBonus('pay')))+' · Frist '+(s.completed%3===2?'2½':'4')+' Spielstunden · 35 % Abzug bei Verspätung.</p>'+row.routes.map((label,i)=>button('studio-start',i,label+' · '+(i?'55 €':'145 €')+' / '+studioDuration(s,row,i,g).toFixed(1)+' h',{disabled:g.cash<(i?55:145)})).join('');
+ '<p>Honorar '+money(Math.round(row.fee*careerStudioBonus('pay')))+' · Frist '+(s.completed%3===2?'2½':'4')+' Spielstunden · 35 % Abzug bei Verspätung.</p>'+row.routes.map((label,i)=>button('studio-start',i,label+' · '+(i?'55 €':'145 €')+' / '+studioDuration(s,row,i,g,site).toFixed(1)+' h',{disabled:g.cash<(i?55:145)})).join('');
  const issue=s.event?card(STUDIO_EVENTS[s.event.id][0],'<p>Reaktionsfrist '+timeLeft(s.event.until-g.t)+'</p>'+button('studio-event','',STUDIO_EVENTS[s.event.id][1]+' · '+money(studioCost(s.event)))):'';
  return '<div class="stack">'+careerOverview(d)+issue+card(row.title,'<p>'+row.brief+'</p>'+route)+
  '<div class="cards">'+Object.entries(STUDIO_TRACKS).map(([key,[name,effect]])=>{
