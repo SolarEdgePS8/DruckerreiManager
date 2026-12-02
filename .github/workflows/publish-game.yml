@@ -110,6 +110,43 @@ jobs:
           cmp -s index.html "$RUNNER_TEMP/decrypted-check/index.html"
           rm -rf "$RUNNER_TEMP/decrypted-check"
 
+      - name: Prepare public install metadata (no game code)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pwa"
+          cp game/pwa/manifest.webmanifest game/pwa/sw.js "$RUNNER_TEMP/pwa/"
+          python - <<'PY'
+          import struct,zlib,pathlib,os
+          def png(size):
+              rows=[]
+              for y in range(size):
+                  row=bytearray([0])
+                  for x in range(size):
+                      X,Y=x*512/size,y*512/size
+                      color=(24,36,37)
+                      if 104<=X<=408 and 188<=Y<=384: color=(131,180,159)
+                      if 153<=X<=359 and (99<=Y<=187 or 336<=Y<=411): color=(240,243,237)
+                      if 132<=X<=380 and 220<=Y<=304: color=(24,36,37)
+                      for cx,c in [(176,(110,193,220)),(230,(221,120,167)),(284,(225,196,105)),(338,(241,240,235))]:
+                          if (X-cx)**2+(Y-262)**2<=13**2: color=c
+                      row.extend(color)
+                  rows.append(row)
+              def chunk(tag,data):
+                  return struct.pack('>I',len(data))+tag+data+struct.pack('>I',zlib.crc32(tag+data)&0xffffffff)
+              return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',size,size,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(rows),9))+chunk(b'IEND',b'')
+          for size in (192,512):
+              pathlib.Path(os.environ['RUNNER_TEMP'],'pwa',f'icon-{size}.png').write_bytes(png(size))
+          PY
+          # Add only public manifest and icon declarations to the locked wrapper, after exact decrypted-content verification.
+          python - <<'PY'
+          import pathlib,os
+          path=pathlib.Path(os.environ['RUNNER_TEMP'],'encrypted-game','index.html')
+          s=path.read_text()
+          assert '</head>' in s
+          s=s.replace('</head>','<link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon-192.png"><meta name="apple-mobile-web-app-capable" content="yes"></head>',1)
+          path.write_text(s)
+          PY
       - name: Install browser regression tools
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
@@ -158,8 +195,9 @@ jobs:
           set -euo pipefail
           cp "$RUNNER_TEMP/encrypted-game/index.html" index.html
           touch .nojekyll
-          git add -- index.html .nojekyll
-          test "$(git ls-files | LC_ALL=C sort)" = "$(printf '%s\n' .nojekyll index.html)" || { echo "::error::Unexpected tracked files in public repository"; exit 1; }
+          cp "$RUNNER_TEMP/pwa/"{manifest.webmanifest,sw.js,icon-192.png,icon-512.png} .
+          git add -- index.html .nojekyll manifest.webmanifest sw.js icon-192.png icon-512.png
+          test "$(git ls-files | LC_ALL=C sort)" = "$(printf '%s\n' .nojekyll icon-192.png icon-512.png index.html manifest.webmanifest sw.js)" || { echo "::error::Unexpected tracked files in public repository"; exit 1; }
           if git diff --cached --quiet; then exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

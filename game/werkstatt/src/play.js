@@ -350,13 +350,40 @@ function customerPanel(site){
  const t=opsText,rows=[...(site.shop.customers??[])].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
  return '<details class="card stack" data-keep="customers" data-no-translate><summary>'+t('Kundenhistorie','Customer history')+' · '+(site.shop.customers??[]).length+'</summary>'+ (rows.map(r=>'<div class="news-line"><span>'+safe(r.client)+' · '+r.orders+' '+t('Aufträge','jobs')+' · '+Math.round(r.clean/r.orders*100)+'% '+t('fehlerfrei & pünktlich','clean & on time')+'</span><strong>'+money(r.revenue)+'</strong></div>').join('')||'<p>'+t('Noch keine bezahlten Kundenaufträge.','No paid customer jobs yet.')+'</p>')+'</details>'
 }
+let pwaInstallEvent=null;
+if(typeof window!=='undefined'){
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pwaInstallEvent=event});
+ // Restrict registration to the known public release, never private dev/ZIP contexts.
+ if(location.protocol==='https:'&&location.hostname==='solaredgeps8.github.io'&&location.pathname.startsWith('/DruckereiManager-Play/')){
+  const link=document.createElement('link');link.rel='manifest';link.href='/DruckereiManager-Play/manifest.webmanifest';document.head.append(link);
+  const icon=document.createElement('link');icon.rel='apple-touch-icon';icon.href='/DruckereiManager-Play/icon-192.png';document.head.append(icon);
+  navigator.serviceWorker?.register('/DruckereiManager-Play/sw.js',{scope:'/DruckereiManager-Play/'}).catch(()=>{});
+ }
+}
+function pwaHelp(){
+ const t=opsText;return '<details class="card stack" data-no-translate data-keep="pwa"><summary>'+t('Als Web-App installieren','Install as web app')+'</summary><p>'+t('iPhone: Safari → Teilen → Zum Home-Bildschirm. Android: Browsermenü → App installieren. Internetverbindung erforderlich. Die App speichert keine zusätzlichen Zugangsdaten.','iPhone: Safari → Share → Add to Home Screen. Android: browser menu → Install app. Internet required. No extra credentials stored.')+'</p>'+button('pwa-install','',t('Installation öffnen','Open install prompt'),{disabled:!pwaInstallEvent})+'</details>'
+}
+function worldPanel(site){
+ const t=opsText,w=worldState(g);if(!g.living?.enabled)return '';
+ const actions=worldActions(g,site),btn=a=>button('world-action',a.key,t(a.de,a.en)+' · '+money(a.cost),{disabled:!a.enabled});
+ const markets=WORLD_MARKETS.map(m=>'<div class="news-line"><span>'+t(m.de,m.en)+' · '+m.currency+'</span><strong>'+ (worldFx(g,m.id)/100).toFixed(2)+' EUR</strong></div>').join('');
+ const rivals=(w?.firms??[]).map((r,i)=>'<article class="card stack"><h4>'+safe(WORLD_RIVALS[i].name)+'</h4><div class="stats">'+stat(t('Personal','Staff'),r.staff)+stat(t('Maschinen','Presses'),r.presses)+stat(t('Preisindex','Price index'),r.price+'%')+stat(t('Marktindex','Market index'),r.share)+stat(t('Kapital','Capital'),money(r.cash))+stat(t('Ergebnis','Result'),money(r.revenue-r.costs))+'</div>'+ (r.owned?'<p>'+t('Eigene Tochtergesellschaft · Wochenumsatz und Kosten in Konzernkasse','Owned subsidiary · weekly revenue and cost in group ledger')+'</p>':actions.filter(a=>a.key==='review-'+i||a.key==='takeover-'+i).map(btn).join(''))+'</article>').join('');
+ const s=w?.season,h=w?.halls[site.id];
+ return '<details class="card stack world-panel" data-keep="world" data-no-translate><summary>'+t('International, Konzern & Saisons','International, group & seasons')+'</summary><h3>'+t('Exportmärkte und Wechselkurse','Export markets and exchange rates')+'</h3><p>'+t('Wöchentliche Aufträge in Fremdwährung; Umrechnung bei Zahlung, maximal ±15 % zum Angebot.','Weekly foreign currency orders; converted at payment, capped ±15% versus quote.')+'</p>'+markets+actions.filter(a=>a.key.startsWith('export-')).map(btn).join('')+'<h3>'+t('Eigenständige Wettbewerber','Independent rivals')+'</h3>'+rivals+'<h3>'+t('Immobilienentwicklung','Property development')+'</h3><p>'+t('Lageranbau Stufe ','Storage extension tier ')+worldProperty(site)+(h?.due?' · '+t('Fertig an Tag ','Ready on day ')+h.due:'')+'</p>'+actions.filter(a=>a.key==='hall').map(btn).join('')+'<h3>'+t('28-Tage-Saison','28-day season')+'</h3><p>'+ (s?t('Aufträge ','Orders ')+s.paid+'/'+(12+s.completed*3)+' · '+t('Fehlerfrei ','Clean ')+s.clean+' · Prestige '+s.prestige+'/5':t('Saison beginnt beim nächsten Spieltag.','Season starts next game day.'))+'</p>'+actions.filter(a=>a.key==='season-prestige').map(btn).join('')+(s?.history??[]).map(x=>'<p>'+t('Tag ','Day ')+x.day+' · '+x.paid+' · '+(x.pass?t('Bestanden','Passed'):t('Verfehlt','Missed'))+'</p>').join('')+'</details>'
+}
+function tutorialPanel(site){
+ const t=opsText,active=site.shop.jobs.some(j=>activeDispatch(j)),paid=site.shop.completed>0;
+ const stage=!active&&!paid?0:!paid?1:!g.living?.enabled?2:3;
+ const steps=[[t('Auftrag holen','Find an order'),'hall-offers',''],[t('Auftrag abarbeiten und Rechnung stellen','Process order and invoice'),'tab','desk'],[t('Wirtschaftsmodus entdecken','Explore economy mode'),'tab','director'],[t('Produktion und Liquidität planen','Plan production and cash'),'tab','planning']];
+ const x=steps[stage];return '<details class="tutorial-panel" data-keep="tutorial" data-no-translate><summary>'+t('Spielhilfe · nächster Schritt','Tutorial · next step')+'</summary><p>'+t('Schritt ','Step ')+(stage+1)+'/4 · '+x[0]+'</p>'+button(x[1],x[2],x[0],{primary:true})+'</details>'
+}
 function livingPanel(site){
  const t=opsText,l=g.living,s=livingSite(g,site);
  const stats=s?'<div class="stats">'+stat(t('Stromkostenfaktor','Energy cost factor'),Math.round(livingEnergy(g,site)*100)+'%')+stat(t('Marktanteil Wettbewerber (Index)','Rival market share index'),s.rivalShare+'/100')+stat(t('Wettbewerberkapital','Rival capital'),money(s.rivalCapital))+stat(t('Forschung / Qualität / IT / PV','R&D / quality / IT / solar'),[s.research,s.cert,s.security,s.pv].join(' / '))+stat(t('Wochenziel','Weekly goal'),l.weekPaid+'/'+l.weekGoal)+stat(t('Fehlerfrei & pünktlich','Clean & on time'),l.weekClean+'/'+l.weekPaid)+stat(t('Industrie-Medaillen','Industry medals'),l.medals)+'</div>':'<p>'+t('Optionaler Wirtschaftsmodus mit dynamischen Preisen, Personalereignissen und Wochenzielen. Bestehende Karrieren bleiben unverändert, bis du aktivierst.','Optional economy mode with dynamic prices, staff events and weekly goals. Existing careers are unchanged until activated.')+'</p>';
  const settings='<label class="field">'+t('3D-Grafik','3D graphics')+selectChange('graphics','','',option('auto',t('Automatisch','Automatic'),!document.documentElement.dataset.graphics||document.documentElement.dataset.graphics==='auto')+option('eco',t('Sparmodus','Eco mode'),document.documentElement.dataset.graphics==='eco')+option('high',t('Detail','Detail'),document.documentElement.dataset.graphics==='high'))+'</label>';
  const actions=livingActions(g,site).map(a=>button('living-action',a.key,t(a.de,a.en)+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled,primary:a.key==='enable'})).join('');
  const news=l?.news?.slice(0,4).map(n=>'<p>'+t('Tag ','Day ')+n.day+' · '+safe(LIVING_NEWS[n.index][Career.language()==='en'?1:0])+'</p>').join('')??'';
- return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+settings+'<div class="living-actions">'+actions+'</div>'+news+'</section>'
+ return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+settings+'<div class="living-actions">'+actions+'</div>'+news+'</section>'+worldPanel(site)+pwaHelp()
 }
 function livingAdvice(site){
  const t=opsText,d=dispatchOverview(g,site);
@@ -370,7 +397,7 @@ function renderCommandCenter(site){
  const en=Career.language()==='en',t=(de,enText)=>en?enText:de,d=dispatchOverview(g,site);
  const due=d.rows.filter(r=>r.urgent||r.blocked).slice(0,2);
  const targets=due.map(r=>button('hall-ticket',r.id,(r.blocked?t('Klärung: ','Blocked: '):t('Termin: ','Due: '))+safe(r.title),{css:'command-alert'})).join('');
- return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','planning',d.active+' '+t('Produktionsplan','Planning'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div><p class="living-advice">'+safe(livingAdvice(site))+'</p>'+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
+ return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','planning',d.active+' '+t('Produktionsplan','Planning'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div><p class="living-advice">'+safe(livingAdvice(site))+'</p>'+tutorialPanel(site)+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
 }
 function presentHeader(site) {
   const meta=REGIONS[site.id];
@@ -1057,6 +1084,8 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'living-retain': case 'living-decline': if(!livingRetention(g,site,site.people.find(x=>x.id===Number(key)),act==='living-retain'))alertUser(opsText('Angebot nicht mehr verfügbar.','Offer no longer available.'));break;
+    case 'pwa-install': if(pwaInstallEvent){const event=pwaInstallEvent;pwaInstallEvent=null;event.prompt().catch(()=>{});}break;
+    case 'world-action': if(!worldAction(g,site,key))alertUser(opsText('Aktion derzeit nicht möglich.','Action unavailable.'));break;
     case 'living-action': if(!livingAction(g,site,key))alertUser(opsText('Aktion derzeit nicht möglich.','Action unavailable.'));break;
     case 'supplier-order': {const [sku,kind]=String(key).split('/');if(!orderSupplies(g,site,sku,kind))alertUser(opsText('Bestellung nicht möglich.','Purchase unavailable.'));break;}
     case 'staff-training': {const person=site.people.find(x=>x.id===Number(key));if(!trainEmployee(g,site,person,person?.role))alertUser(opsText('Schulung derzeit nicht möglich.','Training unavailable.'));break;}

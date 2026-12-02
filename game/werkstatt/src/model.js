@@ -296,7 +296,7 @@ function maxDemand(region, p) {
 }
 
 function capacity(site, lane) {
-  return REGIONS[site.id][lane] + site.storage[lane] * (lane === 'raw' ? 18 : 16);
+  return REGIONS[site.id][lane] + site.storage[lane] * (lane === 'raw' ? 18 : 16)+(typeof worldProperty==='function'?worldProperty(site)*(lane==='raw'?12:10):0);
 }
 
 function occupied(site, lane) {

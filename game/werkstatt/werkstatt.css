@@ -561,3 +561,5 @@ html:not([data-career]) .career-only{display:none}
 .living-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px}.living-actions button{min-height:44px;white-space:normal;overflow-wrap:anywhere}.living-advice{grid-column:1/-1;color:var(--muted);font-size:12px;margin:0}.living-panel{min-width:0}.living-panel .stat{overflow-wrap:anywhere}
 
 .forecast-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:12px;overflow-wrap:anywhere}.forecast-row strong{grid-column:1/-1}.forecast-bar{grid-column:1/-1;height:6px;border-radius:4px;background:linear-gradient(90deg,var(--accent) var(--forecast),var(--edge) var(--forecast))}.living-panel summary,[data-keep=forecast] summary{min-height:44px;cursor:pointer}
+
+.world-panel,.tutorial-panel{min-width:0;overflow-wrap:anywhere}.tutorial-panel{grid-column:1/-1}.world-panel button,.tutorial-panel button{min-height:44px;white-space:normal}.world-panel summary,.tutorial-panel summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.world-panel h4{margin:0}.world-panel .stats{min-width:0}
