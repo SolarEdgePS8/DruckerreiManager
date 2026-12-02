@@ -472,6 +472,7 @@ function settlePartner(g,site,job) {
   book(g,'postpress',-job.partnerBalance,site);
   job.partnerBalance=0;
 }
+function effectiveOfferPrice(g,site,spec,percent=100){const sales=typeof Career==='undefined'?1:Career.salesFactor();const modern=spec.pricingVersion===2||(spec.publicOffer&&!Object.hasOwn(g.shop.templates??{},spec.id));return Math.round(offerPrice(spec,percent)*(modern?Math.min(1.20,sales):sales)*(typeof Career==='undefined'?1:Career.disasterFactor('sales',site)));}
 function offerPrice(spec,percent=100) {
   const priceLevel=1.24+Math.min(.09,spec.budget/12000);
   return Math.round(spec.budget*percent*priceLevel/100);
@@ -483,8 +484,7 @@ function newOrder(g,site,id,percent=100,custom=null) {
   const market=competition(g,site,spec.p);
   const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0))*livingPrice(g,site);
   if(![90,95,100,105,110].includes(percent)||!Number.isFinite(ceiling)||Math.round(spec.budget*percent/100)>ceiling) return null;
-  const sales=typeof Career==="undefined"?1:Career.salesFactor();
-  const price=Math.round(offerPrice(spec,percent)*(spec.pricingVersion===2?Math.min(1.20,sales):sales)*(typeof Career==="undefined"?1:Career.disasterFactor("sales",site)));
+  const price=effectiveOfferPrice(g,site,spec,percent);
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}
   const job={ id:g.shop.next++, spec:id, price, day:g.t, due:g.t+HOUR*spec.hours, phase:'preflight', task:null,
     press:null, mode:'standard', costs:{}, plan:0, quality:null, scrap:0, printLoss:0, impressions:0, printed:0, failed:0, parts:0, note:'', archive:[] };
@@ -989,7 +989,7 @@ function automaticSales(g,site) {
   if(orderBufferUsed(site)>=orderBufferCapacity(site))return;
   const prior=g.shop.selected[site.id];
   let job,offer;
-  for(const candidate of viable){for(const bid of [100,95,90]){if(offerPrice(candidate,bid)<partnerOrderBudget(g,site,candidate).total*1.08&&!openPresses.some(p=>pressSupports(candidate,p.model)))continue;job=newOrder(g,site,candidate.id,bid);if(job){offer=candidate;break;}}if(job)break;}
+  for(const candidate of viable){for(const bid of [100,95,90]){if(effectiveOfferPrice(g,site,candidate,bid)<partnerOrderBudget(g,site,candidate).total*1.08&&!openPresses.some(p=>pressSupports(candidate,p.model)))continue;job=newOrder(g,site,candidate.id,bid);if(job){offer=candidate;break;}}if(job)break;}
   if(!job)return;
   if(prior!=null)g.shop.selected[site.id]=prior;
   const level=learnedSkill(rep,'sales');
