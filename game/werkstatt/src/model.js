@@ -160,7 +160,7 @@ const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' â†
 
 function book(g, type, amount, site = null, at = g.t, alreadyPriced=false) {
   // Manager charges and financing are final amounts, not a second production-cost quote.
-  if(!alreadyPriced&&amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
+  if(!alreadyPriced&&amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type,site);
   if(amount<0&&site&&["energy","electricity"].includes(type)&&typeof livingEnergy==="function")amount*=livingEnergy(g,site);
   amount = moneyRound(amount);
   if (!amount) return 0;
@@ -451,7 +451,7 @@ function learnedSkill(person,role) {
 }
 function crewRates(g,site,freeOnly=false,applyCareer=false) {
   const rates = blank(ROLES);
-  const careerRate=applyCareer?Math.max(.15,Math.min(2.4,g.careerRate||1)):1;
+  const careerRate=applyCareer?Math.max(.15,Math.min(2.4,(g.careerRate||1)*(typeof Career==='undefined'?1:Career.disasterFactor('capacity',site)))):1;
   const occupied=freeOnly?new Set([
     ...(site.shop?.jobs??[]).map(job=>job.task?.worker),
     ...site.presses.map(press=>press.technician)
@@ -755,7 +755,7 @@ function materialQuote(g,site,material,rates = crewRates(g,site)) {
 function sellPrice(g,site,p,discount=false,rates=crewRates(g,site)) {
   const market = REGIONS[site.id];
   const swing = [.98,1.05,.94,1.12,1.04,.89][(currentHour(g)+p.length)%6];
-  return moneyRound(PRODUCTS[p].price * market.market * swing * site.prices[p] * (1 + Math.min(.27,rates.sales*.075)) * (typeof Career!=='undefined'?Career.marketFactor():1) * (discount ? .53 : 1));
+  return moneyRound(PRODUCTS[p].price * market.market * swing * site.prices[p] * (1 + Math.min(.27,rates.sales*.075)) * (typeof Career!=='undefined'?Career.marketFactor()*Career.disasterFactor('sales',site):1) * (discount ? .53 : 1));
 }
 
 const DOCK_VISIT=HOUR*.95;
@@ -781,7 +781,7 @@ function buyRaw(g,site,material,quantity,rates,automatic=false) {
   if (!(material in MATERIALS)) return 0;
   const price = materialQuote(g,site,material,rates);
   const reserve = automatic ? siteFixed(site)+wageBill(site,g.t)+3 : 0;
-  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)-reserve+.000001)/(price*(typeof Career!=='undefined'?Career.costFactor('supplies'):1)))));
+  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)-reserve+.000001)/(price*(typeof Career!=='undefined'?Career.costFactor('supplies',site):1)))));
   if (!qty) return 0;
   book(g,'supplies',-qty*price,site);
   site.raw[material] += qty;
@@ -801,6 +801,7 @@ function pressQuietHours(g,site) {
 function printCapacity(g,site,press) {
   const recipe = PRODUCTS[press.product];
   const model = PRESSES[press.model];
+  if(typeof Career!=='undefined'&&Career.disasterBlocked(site,'print'))return 0;
   if ((!press.on || press.setup > 0 || press.reserved || press.fault || press.offline>g.t || pressQuietHours(g,site) || plannedMaintenanceDue(g,press) || site.raw[recipe.material] < recipe.units || room(g,site,'goods') < 1)||
     (typeof pressPlaced==='function'&&!pressPlaced(site,press))) return 0;
   return Math.max(0,Math.min(model.batch,Math.floor(site.raw[recipe.material]/recipe.units),room(g,site,'goods')));
