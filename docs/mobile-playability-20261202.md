@@ -1,0 +1,6 @@
+# Mobile playability — 2026-12-02
+The native game remains canonical; no changes to business formulas, saves, skills or cloud schema.
+- At viewport widths <=760px: persistent six-control thumb navigation (floor, orders, plan, management, career, pause/resume), current tab and simulation status, safe area padding, reserve bottom space. The full tab strip remains available for other pages. Compact non-sticky header; avoid two redundant save buttons. Profile still available.
+- On narrow displays workbench precedes 3D view in DOM and visual layout. Desktop preserves 3D left / workbench right. Mobile tab changes scroll directly to the chosen content. No canvas-only interaction required for common tasks.
+- Improve key touch targets, dialog sticky heading, visible Save now, larger input font and reduced-motion preference. Preserve button focus after dynamic mounts. Retain all original controls and DE/EN labels.
+- Responsive browser acceptance adds 320x568 portrait and 844x390 landscape alongside 360px Android, iPhone, tablet, desktop. Real touch on mobile dock, pause/resume and screen changes, no horizontal overflow across native screens, save now visibility and existing persistence checks. Browser emulation is not a physical-device test or frame-rate benchmark.

@@ -1,0 +1,30 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
+const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
+(async()=>{
+ const {bundleWorkshop}=await import('../scripts/bundle-workshop.mjs');const html=bundleWorkshop(fs.readFileSync('game/index.html','utf8'),'game/werkstatt');
+ const server=http.createServer((req,res)=>{res.setHeader('content-type','text/html; charset=utf-8');res.end(html)});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;
+ try{for(const [name,engine,opts] of [
+ ['Compact',chromium,{...devices['Pixel 7'],viewport:{width:320,height:568}}],
+ ['Android',chromium,{...devices['Pixel 7'],viewport:{width:360,height:800}}],
+ ['iPhone',webkit,devices['iPhone 13']],
+ ['Landscape',webkit,{...devices['iPhone 13 landscape'],viewport:{width:844,height:390}}]
+ ]){
+ const b=await engine.launch();try{
+ const ctx=await b.newContext(opts),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
+ const tap=async(sel)=>p.locator(sel).first().tap();
+ await p.goto(url);await tap('[data-act=new]');await p.locator('#new-form input').fill('Mobile QA');await tap('#new-form button');await tap('[data-act=rent-first][data-key=hafen]');
+ const nav=p.locator('#mobile-nav');assert(await nav.isVisible(),name+' dock visible');const rect=await nav.boundingBox(),v=p.viewportSize();assert(rect.y+rect.height<=v.height+1);assert(rect.width<=v.width+1);
+ for(const button of await nav.locator('button').all()){const r=await button.boundingBox();assert(r.width>=44&&r.height>=44,name+' dock touch target');}
+ assert(await p.evaluate(()=>document.querySelector('.station-panel').getBoundingClientRect().top<document.querySelector('.factory').getBoundingClientRect().top));
+ await tap('#mobile-nav [data-key=hall]');await tap('#workbench [data-act=hall-offers]');assert(await p.locator('#dialog').isVisible());await tap('#dialog [data-act=order-new]');assert.equal(await p.evaluate(()=>findSite().shop.jobs.length),1);
+ await tap('#mobile-nav [data-key=planning]');assert(await p.locator('.plan-board').isVisible());await tap('.plan-job [data-act=job-priority]');assert.equal(await p.evaluate(()=>findSite().shop.jobs[0].priority),true);
+ await tap('.plan-job [data-act=job-priority]');assert.equal(await p.evaluate(()=>findSite().shop.jobs[0].priority),false);
+ await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),1);await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),0);
+ for(const key of ['hall','desk','planning','director','career']){await tap('#mobile-nav [data-key='+key+']');assert.equal(await nav.locator('[data-key='+key+']').getAttribute('aria-current'),'page');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+key+' overflow')}
+ await tap('#navsaves');assert(await p.locator('#savenow').isVisible());const s=await p.locator('#savenow').boundingBox();assert(s.y>=0&&s.y+s.height<=v.height+1,name+' save button above fold '+JSON.stringify(s));await tap('#savenow');assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);
+ await p.locator('#account-language').selectOption('en');await tap('#account-close');assert.match(await nav.locator('[data-key=desk]').innerText(),/Orders/);await tap('#mobile-nav [data-key=desk]');
+ assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
+ }finally{await b.close()}
+ }}finally{server.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});
