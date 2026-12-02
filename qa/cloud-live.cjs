@@ -9,7 +9,7 @@ const run=process.env.GITHUB_RUN_ID+"-"+process.env.GITHUB_RUN_ATTEMPT,base="htt
 const gh=async(path,method="GET",body)=>fetch(base+"/"+path,{method,headers:{Authorization:"Bearer "+process.env.GH_TOKEN,Accept:"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},body:body?JSON.stringify(body):undefined});
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
- const manifest={run,fixtures:fixtures.map(({name,id,email,password})=>({name,id,email,hash:bcrypt.hashSync(password,10)}))};
+ const manifest={run,fixtures:fixtures.map(({name,id,email,password})=>({name,id,email,account_type:"game_invite",hash:bcrypt.hashSync(password,10)}))};
  const stage=await gh("manifest.json","PUT",{message:"Stage ephemeral QA identities (hashes only)",branch:"qa-fixtures",content:Buffer.from(JSON.stringify(manifest)).toString("base64")});assert.ok(stage.ok,"Could not stage fixture manifest: "+stage.status);
  console.log("QA fixture manifest staged; awaiting database provisioning");
  let ready=false;for(let i=0;i<60;i++){const res=await gh("ready.json?ref=qa-fixtures");if(res.ok){ready=true;break}if(res.status!==404)throw Error("Readiness check failed: "+res.status);await sleep(3000)}assert.ok(ready,"QA fixture readiness timed out");
@@ -26,8 +26,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  const ctx=await browser.newContext(opts),page=await ctx.newPage(),errors=[];page.on("pageerror",e=>errors.push(e.message));
  const open=async p=>{await p.goto(url);await p.locator("#navsaves").click();await p.locator("#cloudemail").waitFor({state:"visible"})};
  const layout=async p=>{const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<43).map(e=>e.id)}));assert.ok(m.scroll<=m.w+1,name+" overflow "+JSON.stringify(m));assert.equal(m.small.length,0,name+" touch target "+JSON.stringify(m))};
- const status=async(p,phrase)=>p.waitForFunction(t=>document.querySelector("#cloudstatus").textContent.includes(t),phrase,{timeout:20000});
- const signIn=async(p,fixture)=>{await p.locator("#cloudemail").fill(fixture.email);await p.locator("#cloudpassword").fill(fixture.password);await p.locator("#cloudlogin").click();await status(p,"Angemeldet.");await p.locator("#cloudcontrols").waitFor({state:"visible"})};
+ const status=async(p,phrase)=>{try{await p.waitForFunction(t=>document.querySelector("#cloudstatus").textContent.includes(t),phrase,{timeout:20000})}catch(e){throw Error("Expected cloud status "+phrase+"; actual: "+await p.locator("#cloudstatus").innerText(),{cause:e})}};
+ const signIn=async(p,fixture)=>{await p.locator("#cloudemail").fill(fixture.email);await p.locator("#cloudpassword").fill(fixture.password);await p.locator("#cloudlogin").click();await status(p,"Angemeldet.");await p.locator("#cloudcontrols").waitFor({state:"visible"});assert.ok(["game_invite","game_admin"].includes(await p.evaluate(()=>cloud.session.user.app_metadata?.account_type)),"QA identity must be approved; never weaken RLS to fix provisioning")};
  const revision=async p=>p.evaluate(()=>Number(document.querySelector("#cloudrev").textContent.match(/\d+/)?.[0]||0));
  console.log("CHECK "+name+" live sign-in");
  await open(page);await layout(page);
