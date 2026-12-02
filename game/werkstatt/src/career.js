@@ -247,7 +247,7 @@ function studioBonus(key){
  const stage=({preflight:bonus("preflight-specialist",.15),proof:bonus("proof-expert",.2)+bonus("proof-routing",.08),correct:bonus("proof-expert",.2),ctp:bonus("workflow-architect",.2)+bonus("plate-batch",.08),makeready:bonus("workflow-architect",.2)+linkedBonus("plate-logistics"),approval:bonus("workflow-architect",.2)+(s.focus==="prepress"?.1:0),dispatch:bonus("workflow-architect",.2)})[key]||0;
  if(key==="pay")return 1+linkedBonus("proof-contract")+(bonus("studio-commercial",.1))+reward("studioPay");
  if(key==="incident")return Math.max(.35,1-bonus('resilience',.25)-reward('incidentCost')-(exp().digital>=6?.10:0));
- return Math.max(.25,Math.min(1.25,1-stage-reward('studioSpeed')-digitalStage(key)-advancedBonus('stage')-advancedBonus(key)))*incidentFactor('prepress');
+ return Math.max(.25,Math.min(1.25,1-stage-reward('studioSpeed')-digitalStage(key)-(['preflight','proof','correct','ctp','makeready','approval','dispatch'].includes(key)?advancedBonus('stage'):0)-advancedBonus(key)))*incidentFactor('prepress');
 }
 const has=id=>rank(id)>0, points=()=>Math.floor(s.xp/100)-skillDefs.reduce((n,d)=>n+rankSpend(d,rank(d[0])),0);
 function requiredRank(r){return Math.min(3,Math.max(1,r))}
@@ -272,9 +272,10 @@ for(const [id,group,root,second,de,en,nodes] of ADVANCED_PATHS){
  }
  advancedPaths.push({id,group,de,en,ids,key:ids[4]});
 }
+const advancedByKind={};for(const a of Object.values(advancedById))(advancedByKind[a.kind]??=[]).push(a);
 const ADVANCED_CAPS={capacity:.18,wear:.18,quality:.12,supplytime:.24,freight:.12,supplies:.15,partner:.13,fixed:.1,interest:.15,quote:.10,service:.07,cardInterest:.15,training:.18,fatigue:6,audit:8,crisis:.12,sales:.10,preflight:.15,proof:.15,correct:.15,ctp:.15,makeready:.15,approval:.15,dispatch:.12,stage:.15,project:.12,projectTime:.18};
 function advancedBonus(kind){
- let n=0;for(const a of Object.values(advancedById))if(a.kind===kind&&(!a.legend||s.keystone===a.key))n+=bonus(a.key,a.value);
+ let n=0;for(const a of advancedByKind[kind]??[])if(!a.legend||s.keystone===a.key)n+=bonus(a.key,a.value);
  return Math.min(ADVANCED_CAPS[kind]??0,n)
 }
 function advancedFactor(kind){return 1-advancedBonus(kind)}
@@ -283,7 +284,7 @@ function activateKeystone(id){
  s.keystone=id;s.keystoneDay=s.day;note('Schlüsseltalent aktiviert: '+skillDefs.find(d=>d[0]===id)[4],'Keystone activated: '+skillDefs.find(d=>d[0]===id)[5]);return true
 }
 function masteryValue(x,id){
- const jobs=x.workshop?.sites.flatMap(site=>site.shop.jobs)||[];
+ const jobs=['press','customer'].includes(id)?x.workshop?.sites.flatMap(site=>site.shop.jobs)||[]:[];
  if(id==='press')return jobs.filter(j=>j.phase==='paid'&&!j.partner&&Number(j.printed)>0).length;
  if(id==='logistics')return x.onTime;
  if(id==='sourcing')return x.expansion?.contracts??0;
@@ -305,6 +306,10 @@ for(const path of advancedPaths){
 function advancedBrief(){return advancedPaths.map(p=>({id:p.id,group:p.group,name:tr(p.de,p.en),ids:p.ids,key:p.key,active:s.keystone===p.key,ready:rank(p.key)>0&&(!s.keystone||s.day>=(s.keystoneDay??0)+3)&&!s.mgmt.fired,rank:rank(p.key),metric:tr(...masteryMetrics[p.id]),value:masteryValue(s,p.id),goals:masteryGoals[p.id]}))}
 
 const ADDON_EVENTS=[["coffee","Kaffeemaschine kaputt","Coffee machine broken",120,8,2],["replyall","Antwort an alle","Reply all",80,5,1],["wrong-label","10.000 Testetiketten","10,000 test labels",450,7,3],["excel","Excel abgestürzt","Spreadsheet crashed",180,5,2],["final-pdf","final_final_3.pdf","final_final_3.pdf",180,4,2],["audit-friday","Audit am Freitag","Friday audit",350,6,3],["consultant","Berater im Haus","Consultant arrives",300,4,3],["erp-monday","ERP-Go-live am Montag","ERP go-live Monday",500,8,4],["urgent","Kunde braucht es gestern","Customer needs it yesterday",250,6,2],["meeting","Meeting zum Meeting","Meeting about meetings",100,5,2],["chair","CEO bestellt Luxus-Bürostuhl","CEO orders luxury chair",220,3,2],["duplicate","Doppelte Rechnung","Duplicate invoice",160,4,3],["font","Schriftart verschwunden","Missing font",190,5,2],["barcode","Barcode liest sich nicht","Unreadable barcode",240,6,3],["supplier","Papier steckt im Stau","Paper stuck in traffic",420,7,3]],DIGITAL_PROJECTS=[["ticket","Digitale Auftragstasche","Digital job ticket",900,3],["erp","ERP/MIS und Stammdaten","ERP/MIS and master data",2200,5],["xjdf","XJDF / DFE-Workflow","XJDF / DFE workflow",3200,6],["mes","MES / OEE","MES / OEE",4500,7],["predict","Predictive Maintenance","Predictive maintenance",5500,8],["twin","Digital Twin & Cybersecurity","Digital twin & cybersecurity",7500,10]];
+const NEW_OPERATION_EVENTS=[["plate-damage","Druckplatte beschädigt","Damaged printing plate",370,6,3,"quality"],["register-drift","Register driftet","Register drift",260,5,3,"quality"],["uv-fault","UV-Trockner ausgefallen","UV dryer fault",480,7,3,"capacity"],["cut-die","Stanzwerkzeug stumpf","Blunt cutting die",290,4,3,"capacity"],["material-tolerance","Material außerhalb Toleranz","Substrate out of tolerance",390,7,3,"supplies"],["supplier-strike","Lieferantenstreik","Supplier strike",460,7,4,"supplies"],["freight-delay","Spedition verpasst Abholung","Carrier missed pickup",220,5,2,"sales"],["spec-revision","Kunde ändert Spezifikation","Customer changes specification",200,4,2,"prepress"],["icc-profile","Falsches ICC-Profil","Wrong ICC profile",210,5,2,"prepress"],["dfecache","DFE-Warteschlange hängt","DFE queue stuck",320,6,3,"prepress"],["erp-dedup","Doppelte ERP-Stammdaten","Duplicate ERP master data",240,5,2,"prepress"],["cyber-drill","IT-Sicherheitsübung","Cybersecurity drill",280,4,2,"capacity"],["sick-shift","Krankheitswelle Frühschicht","Early shift sickness",350,6,4,"capacity"],["complaint","Kundenreklamation","Customer complaint",420,8,3,"sales"],["audit-trace","Chargennachweis fehlt","Missing batch traceability",310,6,3,"quality"],["tender-change","Ausschreibung neu kalkulieren","Tender repricing",240,5,2,"sales"]];
+const originalEventCount=ADDON_EVENTS.length;
+const eventCategory=Object.fromEntries(NEW_OPERATION_EVENTS.map(e=>[e[0],e[6]]));
+ADDON_EVENTS.push(...NEW_OPERATION_EVENTS.map(e=>e.slice(0,6)));
 const CARD_LIMITS=[0,2000,10000,30000];
 const ADDON_TROPHIES=[
  ['card-first','Erste Firmenkarte','First company card','cardTier',1],['card-gold','Goldkarte','Gold card','cardTier',2],['card-black','Die schwarze Firmenkarte','Black company card','cardTier',3],
@@ -377,10 +382,10 @@ function expansionDay(){const e=exp(),before=totals(g);
   }else{e.digital++;e.projectDue=0;e.projectCost=0;e.projectDelay=0;e.projectReserve=0;earnXP('projects',100);note('Digitalprojekt abgeschlossen: '+DIGITAL_PROJECTS[e.digital-1][1],'Digital project completed: '+DIGITAL_PROJECTS[e.digital-1][2]);}
  }
  if(e.event>=0&&s.day>=e.eventDue)eventFinish(false);
- if(e.event<0&&s.day>=5&&s.day%(5-difficulty().pressure)===0&&e.lastEvent!==s.day){e.event=(Math.floor(s.day/(5-difficulty().pressure))+(g.worldSeed??0))%ADDON_EVENTS.length;e.eventDue=s.day+2;e.lastEvent=s.day;note('Betriebsalltag: '+ADDON_EVENTS[e.event][1],'Factory life: '+ADDON_EVENTS[e.event][2]);}
+ if(e.event<0&&s.day>=5&&s.day%(5-difficulty().pressure)===0&&e.lastEvent!==s.day){const cycle=Math.floor(s.day/(5-difficulty().pressure))+(g.worldSeed??0);e.event=s.day>=20&&cycle%2===0?originalEventCount+Math.floor(cycle/2)%NEW_OPERATION_EVENTS.length:cycle%originalEventCount;e.eventDue=s.day+2;e.lastEvent=s.day;note('Betriebsalltag: '+ADDON_EVENTS[e.event][1],'Factory life: '+ADDON_EVENTS[e.event][2]);}
  const after=totals(g);const cost=Math.max(0,after.spent-before.spent);s.costs+=cost;s.dayCosts+=cost;s.cash=g.cash;
 }
-function incidentFactor(kind){const e=exp();if(e.incidentUntil<s.day||e.incidentKind<0)return 1;const id=ADDON_EVENTS[e.incidentKind][0];return ({capacity:['coffee','replyall','meeting','consultant'],prepress:['excel','final-pdf','font','erp-monday'],quality:['wrong-label','barcode','audit-friday'],supplies:['supplier','duplicate'],sales:['urgent','chair']})[kind]?.includes(id)?(kind==='capacity'?.92:kind==='prepress'?1.18:kind==='quality'?1.12:kind==='supplies'?1.15:.94):1}
+function incidentFactor(kind){const e=exp();if(e.incidentUntil<s.day||e.incidentKind<0)return 1;const id=ADDON_EVENTS[e.incidentKind][0];return (eventCategory[id]===kind||({capacity:['coffee','replyall','meeting','consultant'],prepress:['excel','final-pdf','font','erp-monday'],quality:['wrong-label','barcode','audit-friday'],supplies:['supplier','duplicate'],sales:['urgent','chair']})[kind]?.includes(id))?(kind==='capacity'?.92:kind==='prepress'?1.18:kind==='quality'?1.12:kind==='supplies'?1.15:.94):1}
 function digitalStage(key){const e=exp();let gain=0;if(e.digital>=1&&['preflight','approval','dispatch'].includes(key))gain+=.04;if(e.digital>=2&&['preflight','correct','approval'].includes(key))gain+=.03;if(e.digital>=3&&['proof','ctp','makeready','dispatch'].includes(key))gain+=.07+bonus('xjdf-expert',.04);if(e.digital>=6&&['preflight','proof','correct','ctp','makeready'].includes(key))gain+=.03;return gain}
 function expansionCapacity(){const e=exp();return (e.projectDue?(e.projectReserve?.97:.94):1)*(e.trainingUntil>=s.day?.98:1)*incidentFactor('capacity')*Math.min(1.30,1+(e.digital>=4?.05+bonus('digital-master',.05):0)+(s.staff?bonus('culture-master',.04):0)+e.prestige*(.015+bonus('legacy-master',.03)))}
 function networkTravel(){return 1-Math.min(.25,exp().network*.07+bonus('hub-planner',.03))}
