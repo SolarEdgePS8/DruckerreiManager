@@ -86,6 +86,26 @@ See [cloud setup and acceptance criteria](docs/cloud-setup.md).
 
 `game/index.html` ist der eigenständige HTML-Spielbundle. Änderungen auf einem Entwicklungsbranch erstellen, testen und per Pull Request in main übernehmen.
 
+## Zusammenarbeit und KI-Entwicklung (Stand 02.12.2026)
+
+| GitHub-Konto | Privater Quellcode: `SolarEdgePS8/DruckerreiManager` | Öffentliches Deployment: `SolarEdgePS8/DruckereiManager-Play` |
+| --- | --- | --- |
+| `SolarEdgePS8` | Owner / Admin | Owner / Admin |
+| `epitonius-coder` | Write (Lesen und Schreiben) | Write (Lesen und Schreiben) |
+
+Die Schreibrechte des Collaborators wurden am 02.12.2026 für beide Repositories über GitHub bestätigt. Keine Übertragung von Eigentümer- oder Administratorrechten. GitHub-Rechte sind keine Freigabe für Supabase-Administration, Spielerkonten oder persönliche Zugangsdaten.
+
+### Onboarding und verbindlicher Arbeitsablauf
+
+1. Jeder Entwickler verbindet seinen eigenen GitHub-Account mit seiner KI-Entwicklungsumgebung (z. B. ChatGPT/Codex), soweit die Integration Zugriff auf die jeweiligen Repositories erhält. GitHub-Write allein garantiert keinen Connector-Zugriff; bei Bedarf die Installation durch den Eigentümer prüfen lassen.
+2. Ausschließlich das private Quellcode-Repository als führende Entwicklungsbasis nutzen. Vor jeder Aufgabe den aktuellen Stand von `main`, README, relevante Dokumentation, offene Pull Requests und laufende Änderungen prüfen. Die native ZIP-Spielarchitektur und vorhandene Spielstände bleiben maßgeblich.
+3. Pro Aufgabe einen eigenen Branch vom aktuellen `main` erstellen (z. B. `epitonius-coder/feature-...` bzw. `solaredgeps8/fix-...`). Keine parallelen Änderungen direkt auf `main`, kein Force-Push, keine fremden Änderungen überschreiben. Bei Konflikten den aktuellen Stand integrieren und erneut testen.
+4. Änderungen mit aussagekräftigem Commit, Testnachweisen, bekannten Einschränkungen und aktualisierter Dokumentation per Pull Request einreichen. Gegenseitige Review vor Merge; vollständige relevante CI- und Desktop-/Mobile-Regression einschließlich Spielstands- und Cloud-Kompatibilität gemäß Release-Prüfung.
+5. Das öffentliche Repository ist ausschließlich das Ziel für geprüfte verschlüsselte Release-Artefakte. Keine unabhängige Entwicklung dort, keine Veröffentlichung unverschlüsselter Quellen oder ungeprüfter Builds. Manuelle Recovery-Veröffentlichungen nur nach abgestimmter Freigabe und bestandenem Browser-Gate. Nach Deployment Live-URL prüfen.
+6. Keine Passwörter, Tokens, privaten Schlüssel, echten Spielerdaten oder Supabase-Service-Role-Schlüssel in Code, Logs, KI-Chats oder Dokumentation aufnehmen. Änderungen an Secrets, CI/CD-Berechtigungen, Authentifizierung, Datenbank oder Produktionsdaten mit dem Eigentümer abstimmen. Kostenpflichtige Dienste nur nach ausdrücklicher Freigabe.
+
+Diese Regeln dokumentieren den gemeinsamen Sollprozess; sie ändern keine technischen Branch-Schutzregeln, Workflow-Berechtigungen oder Supabase-Rollen. Bestehende GitHub-Schreibrechte können abhängig von Repository-Regeln auch Änderungen an produktiven Branches erlauben. Zugangsdaten und Release-Freigaben werden nicht zwischen persönlichen Accounts geteilt.
+
 ## Verbindliche Release-Prüfung
 
 Bei jeder Änderung am Spiel vor der Veröffentlichung:
