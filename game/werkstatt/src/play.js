@@ -372,7 +372,7 @@ function presentHeader(site) {
   el('mobile-pause').setAttribute('aria-pressed',String(speed===0));
   el('mobile-pause').setAttribute('aria-label',speed?(Career.language()==='en'?'Pause simulation':'Simulation pausieren'):(Career.language()==='en'?'Resume simulation':'Simulation starten'));
   el('mobile-speed-icon').textContent=speed?'Ⅱ':'▶';
-  el('mobile-speed-label').textContent=speed?'Pause':'Start';
+  el('mobile-speed-label').textContent=speed?'Pause':(Career.language()==='en'?'Play':'Start');
   el('mobile-pause').disabled=Boolean(g.careerEnded);
 }
 function describePress(site,press) {
@@ -709,7 +709,7 @@ function switchPane(key) {
   detailOpen=key in screens&&!['layout','career','director','studio','planning'].includes(key);
   pane=key;
   render(true);
-  if(matchMedia('(max-width:760px)').matches){const dest=el(key==='hall'?'hall-pane':key==='desk'?'desk-pane':'other-pane');dest?.scrollIntoView({block:'start',behavior:'instant'});}else window.scrollTo(0,0);
+  if(matchMedia('(max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse)').matches){const dest=el(key==='hall'?'hall-pane':key==='desk'?'desk-pane':'other-pane');dest?.scrollIntoView({block:'start',behavior:'instant'});}else window.scrollTo(0,0);
 }
 function advanceManual(role,key,operator=0) {
   if(operator===0&&findSite()?.shop.founderRetired)return;
