@@ -233,6 +233,8 @@ jobs:
 
       - name: Publish only encrypted output
         working-directory: public-site
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -245,6 +247,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
+          node ../scripts/release-gate.mjs --current-main-only
           git push origin HEAD:main
 
       - name: Verify the exact encrypted release is actually served by Pages

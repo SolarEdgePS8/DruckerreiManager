@@ -1,4 +1,4 @@
-import {validateReleaseEvidence, REQUIRED_WORKFLOWS} from '../scripts/release-policy.mjs';
+import {validateReleaseEvidence, validateMergeEvidence, REQUIRED_WORKFLOWS} from '../scripts/release-policy.mjs';
 const sha=c=>c.repeat(40);
 const repo='SolarEdgePS8/DruckerreiManager',head=sha('a'),source=sha('b'),base=sha('c'),tree=sha('d');
 const fixture=()=>({repo,source,currentMain:source,previousMain:base,headTree:tree,sourceTree:tree,
@@ -31,4 +31,7 @@ fail('changes requested',f=>f.reviews.push({id:2,user:{login:'SolarEdgePS8'},sta
 fail('expired screenshot',f=>f.artifacts[0].expired=true);
 fail('missing screenshot',f=>f.artifacts=[]);
 fail('incorrect screenshot run',f=>f.artifacts[0].workflow_run.id=3);
+const open=fixture();open.pr.merged=false;delete open.pr.merge_commit_sha;
+validateMergeEvidence(open);count++;console.log('PASS reviewed open PR preflight');
+open.pr.base.ref='other';let wrongBase=false;try{validateMergeEvidence(open)}catch{wrongBase=true}if(!wrongBase)throw Error('Merge to unexpected base accepted');count++;console.log('PASS reject unexpected merge target');
 console.log(count+' release-policy cases passed');

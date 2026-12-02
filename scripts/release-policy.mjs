@@ -11,7 +11,13 @@ export function validateReleaseEvidence({repo, source, currentMain, pr, headTree
   ensure(pr?.merged === true && pr.merge_commit_sha === source && pr.base?.ref === 'main', 'No matching merged PR for source SHA');
   ensure(login(pr.head?.repo?.full_name) === login(repo) && /^[a-f0-9]{40}$/.test(pr.head?.sha || ''), 'PR must originate in private source repository');
   ensure(/^[a-f0-9]{40}$/.test(headTree || '') && headTree === sourceTree, 'Merged tree differs from tested PR head; use up-to-date branch and squash/merge');
-  const head = pr.head.sha;
+  return {source,...validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts})};
+}
+export function validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts}) {
+  ensure(/^[a-f0-9]{40}$/.test(previousMain || ''), 'Missing current/previous main SHA');
+  ensure(pr?.base?.ref==='main' && login(pr.head?.repo?.full_name)===login(repo), 'Expected same-repository PR targeting main');
+  const head=pr.head.sha;
+  ensure(/^[a-f0-9]{40}$/.test(head || ''), 'Missing PR head SHA');
   const accepted = {};
   for (const workflow of REQUIRED_WORKFLOWS) {
     const relevant = (runs[workflow] || []).filter(run =>
@@ -37,5 +43,5 @@ export function validateReleaseEvidence({repo, source, currentMain, pr, headTree
   );
   ensure(approved, 'Independent approval for exact head and mobile run missing');
   ensure(artifacts.some(a=>a.name==='mobile-ui-scroll-audit' && a.expired===false && a.size_in_bytes>0 && (!a.workflow_run || a.workflow_run.id===mobile)), 'Missing/expired mobile screenshots');
-  return {pr:pr.number, head, source, reviewer:approved[0], runs:accepted};
+  return {pr:pr.number, head, reviewer:approved[0], runs:accepted};
 }

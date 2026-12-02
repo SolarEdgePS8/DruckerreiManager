@@ -1,8 +1,10 @@
 # Review-Verantwortung; tatsächliche Erzwingung erfordert Branch Protection.
+# Both owners listed to avoid an impossible self-review when the repository owner authors a PR.
 * @SolarEdgePS8 @epitonius-coder
-/.github/ @SolarEdgePS8
-/AGENTS.md @SolarEdgePS8
-/CONTRIBUTING.md @SolarEdgePS8
-/scripts/release-gate.mjs @SolarEdgePS8
-/scripts/release-policy.mjs @SolarEdgePS8
-/tests/release-policy.mjs @SolarEdgePS8
+/.github/ @SolarEdgePS8 @epitonius-coder
+/AGENTS.md @SolarEdgePS8 @epitonius-coder
+/CONTRIBUTING.md @SolarEdgePS8 @epitonius-coder
+/scripts/release-gate.mjs @SolarEdgePS8 @epitonius-coder
+/scripts/release-policy.mjs @SolarEdgePS8 @epitonius-coder
+/scripts/merge-reviewed-pr.mjs @SolarEdgePS8 @epitonius-coder
+/tests/release-policy.mjs @SolarEdgePS8 @epitonius-coder
