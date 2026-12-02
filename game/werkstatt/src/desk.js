@@ -268,7 +268,7 @@ function renderDesk(site) {
   const overview='<div class="desk-overview">'+pill(pending+' in Arbeit')+(attention?pill(attention+' blockiert','alert'):'')+(receivables?button('tab','money',money(receivables)+' offen',{css:'small subtle'}):'')+'</div>';
   const finance=g.cash<0?'<div class="issue"><strong>'+(spendingRoom(g)>0?'Überziehung genutzt':'Überziehungslinie ausgeschöpft')+'</strong>'+button('tab','money','Finanzen',{css:'small'})+'</div>':'';
   const inbox='<div class="job-queue desk-actions">'+(job?button('order-board','','Auftragsbörse'):'')+button('order-custom','','Eigenes Angebot')+'</div>';
-  const queue=overview+finance+jobQueue(site,job)+orderArchive(site,job);
+  const queue=overview+careerShortcut(site)+finance+jobQueue(site,job)+orderArchive(site,job);
   if(!job) {
     return '<div class="desk-layout"><div class="desk-main">'+(speed?'':'<div class="inline">'+button('speed',1,'Schicht starten',{primary:true})+'</div>')+inbox+queue+'<section class="card desk-card"><div class="kicker">AUFTRAGSEINGANG</div><h2>Was druckst du als Nächstes?</h2>'+orderCatalogue(site)+'</section></div></div>';
   }
@@ -283,7 +283,7 @@ function renderDesk(site) {
   return '<div class="desk-layout has-order"><div class="desk-main">'+
     '<article class="card desk-card"><div class="job-head"><div><p class="kicker">'+spec.client+' · Auftrag '+String(job.id).padStart(3,'0')+'</p><h2>'+safe(spec.title)+'</h2><p>'+subtitle+'</p></div>'+pill(deadline,g.t>job.due&&!['invoice','paid','cancelled'].includes(job.phase)?'alert':'')+'</div>'+
     '<section class="job-focus"><h3>'+orderStatus(job)+'</h3>'+(g.playerDispatch&&!archivedOrder(job)&&job.phase!=='invoice'?operatorPicker(site):'')+
-    decisionPanel(site,job)+qualityReadout(job)+'</section>'+orderFlow(job)+
+    ((['preflight','correction','proof','approval','plan'].includes(job.phase))?careerShortcut(site):'')+decisionPanel(site,job)+qualityReadout(job)+'</section>'+orderFlow(job)+
     jobChoice(site,job)+manage+(ledger?'<details class="job-more" data-keep="log-'+job.id+'"><summary>Auftragsverlauf</summary>'+ledger+'</details>':'')+'</article></div>'+
     '<aside class="card desk-queue" aria-label="Auftragsliste"><h2>Auftragsliste</h2>'+inbox+queue+'</aside></div>';
 }

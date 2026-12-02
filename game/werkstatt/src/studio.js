@@ -11,6 +11,13 @@ const STUDIO_CASES=[
  {id:'revision',area:'azure',title:'Zwei Revisionen in der Freigabe',brief:'Die neue PDF ist angekommen, der Druckauftrag verweist noch auf die vorherige Version.',routes:['Freigegebene Version über ihren Hash binden','Freigabestand manuell abgleichen'],fee:460},
  {id:'queue',area:'azure',title:'Doppelte Übergabe an das DFE',brief:'Nach einer unterbrochenen Bestätigung liegt dieselbe Übergabe zweimal in der Warteschlange.',routes:['Auftragskennung vor Wiederholung abgleichen','Warteschlange anhalten und einzeln freigeben'],fee:535},
  {id:'restore',area:'azure',title:'Archivtest für einen Nachdruck',brief:'Zur Wiederholauflage fehlen Proof und Stanzkontur im Arbeitsverzeichnis.',routes:['Versioniertes Paket zurückspielen und prüfen','Daten vom Kunden erneut anfordern'],fee:575}
+,
+{"id":"barcode","area":"prepress","title":"Barcode-Freigabe für Pharmaverpackung","brief":"Der Datenmatrixcode liegt zu nah an der Stanzkontur. Die Verifikation muss vor Druckfreigabe wiederholt werden.","routes":["Ruhezone anpassen und Code verifizieren","Freigabemuster neu erstellen lassen"],"fee":560},
+{"id":"vdp","area":"prepress","title":"Variable Seriennummern","brief":"Eine CSV enthält doppelte Seriennummern. Die Auflage benötigt eindeutige Datensätze.","routes":["Datensätze prüfen und Ausschussliste erzeugen","Kundendatei zur Korrektur zurückgeben"],"fee":520},
+{"id":"gang","area":"esko","title":"Sammelform für Kleinauflagen","brief":"Vier Kundenaufträge teilen Material und Druckfarbe, aber nicht die Lieferfrist.","routes":["Sammelform nach Frist und Menge optimieren","Einzelmontagen mit festen Terminen planen"],"fee":640},
+{"id":"plate","area":"esko","title":"Flexoplatten-Ersatz im Expressauftrag","brief":"Ein Plattensatz ist beschädigt. Die Ersatzform muss zum vorhandenen Register passen.","routes":["Plattenversion und Passermarken prüfen","Ersatzform extern anfordern"],"fee":580},
+{"id":"approval-log","area":"azure","title":"Audit der digitalen Freigabekette","brief":"Ein Auditor benötigt den Nachweis, welche PDF-Version tatsächlich gedruckt wurde.","routes":["Freigabeprotokoll mit Auftragskennung abgleichen","Archiv und Freigabe manuell abgleichen"],"fee":610},
+{"id":"failover","area":"azure","title":"Ausfall der Workflow-Warteschlange","brief":"Der primäre Übergabedienst ist ausgefallen. Die bereits quittierten Aufträge dürfen nicht erneut gesendet werden.","routes":["Quittungen abgleichen und Ersatzdienst aktivieren","Warteschlange manuell rekonstruieren"],"fee":660}
 ];
 const STUDIO_TRACKS={
  prepress:['Druckvorstufe','Preflight und Proof', ['preflight','proof','correct']],
@@ -88,6 +95,11 @@ function careerTrophies(d){
  const t=(de,en)=>Career.language()==='en'?en:de;
  const labels={studioPay:t('Studiohonorar','Studio fees'),incidentCost:t('Störungskosten','Incident costs'),studioSpeed:t('Vorstufenzeit','Prepress time'),sales:t('Auftragsumsatz','Order revenue'),quality:t('Qualitätsrisiko','Quality risk'),capacity:t('Kapazität','Capacity')};
  return '<div class="career-tree">'+d.trophies.map(a=>'<article class="card stack career-trophy '+(a.earned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.earned?t('Erreicht','Earned'):t('Offen','Locked'))+'</div><small>'+safe(a.goal)+'</small>'+(a.reward?'<small>'+t('Dauerbonus: ','Permanent bonus: ')+(['incidentCost','studioSpeed','quality'].includes(a.reward[0])?'−':'+')+Math.round(a.reward[1]*100)+' % '+labels[a.reward[0]]+'</small>':'')+'</article>').join('')+'</div>';
+}
+function careerShortcut(site){
+ const t=(de,en)=>Career.language()==='en'?en:de,d=Career.progress();
+ const stages=['preflight','proof','ctp','approval'];const factor=stages.reduce((n,k)=>n+studioFactor(site,k,g.t),0)/stages.length;
+ return '<div class="bench-team career-shortcut"><span>'+d.xp+' XP · '+d.points+' SP · '+d.earned+'/'+d.trophies+' '+t('Trophäen','trophies')+'</span>'+button('tab','director',t('Karriere & Fortschritt','Career & progression'),{css:'small subtle'})+button('tab','studio',t('Vorstufe','Prepress')+' '+Math.round(factor*100)+' % '+t('Zeit','time'),{css:'small subtle'})+'</div>';
 }
 function careerOverview(d){
  const t=(de,en)=>Career.language()==='en'?en:de;

@@ -352,7 +352,7 @@ function renderHall(site) {
     '</strong>'+button('tab','money','Liquidität prüfen',{css:'small'})+'</div>':'';
   const creditNote=tipped?'<div class="issue"><strong>'+(spendingRoom(g)>0?'Überziehung genutzt':'Überziehungslinie ausgeschöpft')+'</strong>'+
     button('tab','money','Finanzen',{css:'small'})+'</div>':'';
-  mount('starter-tip',paused+creditNote+short+breakdown+'<div class="founder-status">'+(site.shop.founderRetired?'Chef nur in der Geschäftsführung':founderHours(g).here?'Chef im Betrieb bis '+clock(founderHours(g).closes).split(' · ')[1]:'Chef außer Haus · zurück um 08:00')+'</div>');
+  mount('starter-tip',paused+creditNote+short+breakdown+careerShortcut(site)+'<div class="founder-status">'+(site.shop.founderRetired?'Chef nur in der Geschäftsführung':founderHours(g).here?'Chef im Betrieb bis '+clock(founderHours(g).closes).split(' · ')[1]:'Chef außer Haus · zurück um 08:00')+'</div>');
   const focused=document.activeElement;
   if(!(focused&&el('workbench').contains(focused)&&/INPUT|SELECT/.test(focused.tagName)))mount('workbench',renderWorkbench(site));
   const work=Object.values(site.queue).reduce((sum,queue)=>sum+count(queue),0);

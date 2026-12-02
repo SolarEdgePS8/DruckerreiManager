@@ -36,6 +36,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profile/);
     assert.equal(await button('tab','hall').innerText(),'Factory floor');
     await p.locator('#account-close').click();
+    assert(await p.locator('.career-shortcut').count()>0); // native order/workbench integration
     for(const key of ['desk','layout','studio','director','machines','staff','warehouse','regions','market','money','hall']){
      if(!(await button('tab',key).count()))await button('detail-nav').click();
      await button('tab',key).click();
@@ -68,7 +69,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     const secondCash=await p.evaluate(()=>g.cash);assert.equal(secondCash,8750);
     await p.locator('#profile-context').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
     await p.locator('#navsaves').click();await p.locator('#profileselect').selectOption('zweite firma');await p.locator('#switchprofile').click();
-    assert.equal(await button('new').innerText(),'Firma fortsetzen');await button('new').click();assert.equal(await p.evaluate(()=>g.cash),secondCash);
+    assert.equal(await button('new').innerText(),'Firma fortsetzen');await p.locator('#account-close').click();await button('new').click();assert.equal(await p.evaluate(()=>g.cash),secondCash);
     await p.locator('#profile-context').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
     await p.locator('#logout').click();await unlock();await button('new').click();
     assert.equal(await p.evaluate(()=>g.cash),file.cash);assert.equal(await p.locator('#company-title').innerText(),'PAPIERWERK');

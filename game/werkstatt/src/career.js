@@ -17,7 +17,7 @@ function initial(mode="normal"){return {v:VERSION,unified:true,...simDefaults(),
 let s=initial(), selected=0;
 const skillDefs=[
 ["lean","production",1,null,"Lean Production","Lean production","15 % mehr Kapazität","+15% capacity"],
-["maint","production",2,"lean","Predictive Maintenance","Predictive maintenance","Weniger Verschleiß","Reduced wear"],
+["maint","production",2,"lean","Predictive Maintenance","Predictive maintenance","20 % weniger Verschleiß","20% less wear"],
 ["auto","production",3,"maint","Smart Factory","Smart factory","Weitere 25 % Kapazität","+25% additional capacity"],
 ["buy","finance",1,null,"Strategischer Einkauf","Strategic sourcing","10 % weniger Materialkosten","10% lower material cost"],
 ["cost","finance",2,"buy","Kostenkontrolle","Cost control","15 % weniger Fixkosten","15% lower overhead"],
@@ -80,7 +80,8 @@ skillDefs.push(
  ["precision","production",3,"qa","Prozessstabilität","Process stability","8 % geringerer Qualitätsrisikofaktor","8% lower quality risk factor"],
  ["mentor","management",3,"coach","Mentoring","Mentoring","10 % mehr Auftrags-XP","10% more order XP"]);
 trophyDefs.push(
- ["studio-punctual","Terminsicheres Studio","Reliable studio","Fünf Studioprojekte ohne Verspätung","Five studio commissions without lateness",x=>studioSites(x).some(s=>s.completed-s.late>=5)],
+ ["studio-punctual","Terminsicheres Studio","Reliable studio","Fünf pünktliche Studioprojekte","Five on-time studio commissions",x=>studioSites(x).some(s=>s.completed-s.late>=5)],
+ ["studio-all","Digitales Vorstufenlabor","Digital prepress lab","Alle 15 Studioprojekte abschließen","Complete all 15 studio commissions",x=>studioSites(x).some(s=>s.completed>=15)],
  ["studio-rescue","Workflow-Retter","Workflow rescue","Drei Studio-Störungen beheben","Resolve three studio incidents",x=>studioSites(x).some(s=>(s.resolved||0)>=3)],
  ["native-expert","Digitaler Meisterbetrieb","Digital master plant","Alle fünf Vorstufen-Karriereskills besitzen","Own all five prepress career skills",x=>skillDefs.filter(d=>d[1]==="prepress").every(d=>x.skills.includes(d[0]))],
  ["plant-network","Werksverbund","Plant network","Drei Standorte betreiben","Operate three sites",x=>(x.workshop?.sites.length||0)>=3],
@@ -389,6 +390,6 @@ return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
  costFactor(type){return (type==='interest'&&has('risk')?.5:1)*(type==='hiring'&&has('people')?.85:1)*(type==='supplies'&&has('buy')?.9:1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(has('energy')?.9:1)*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'&&has('cost')?.85:1)*(type==='payroll'?managementOverhead():1);},
  salesFactor(){return marketFactor()*(1+(has('margin')?.1:0)+reward('sales'));},
- marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang
+ marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang,wearFactor:()=>has('maint')?.8:1,progress:()=>({xp:s.xp,points:points(),owned:s.skills.length,skills:skillDefs.length,earned:s.trophies.length,trophies:trophyDefs.length})
 };
 })();

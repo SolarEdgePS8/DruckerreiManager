@@ -893,7 +893,7 @@ function declareFault(g,site,press) {
   report(g,site,PRESSES[press.model].name+' steht · '+press.fault+'.');
 }
 function stockWear(g,site,press,qty) {
-  press.wear=Math.min(100,press.wear+.72*qty+.15);
+  press.wear=Math.min(100,press.wear+(.72*qty+.15)*(typeof Career==='undefined'?1:Career.wearFactor()));
   if(press.wear>=88)declareFault(g,site,press);
 }
 function maintenanceCrew(g,site) {
@@ -1040,7 +1040,7 @@ function completeOrderTask(g,site,job) {
   } else if(key==='makeready') {
     job.phase='print';orderEvent(g,site,job,'Einrichten abgeschlossen. Probedruck und Passer sind freigegeben.');
   } else if(key==='print'&&press) {
-    press.wear=Math.min(100,press.wear+3.8+job.printed/135+(job.mode==='rush'?5:0));
+    press.wear=Math.min(100,press.wear+(3.8+job.printed/135+(job.mode==='rush'?5:0))*(typeof Career==='undefined'?1:Career.wearFactor()));
     job.runWear=press.wear;
     job.materialReservation=0;
     const strain=pressure(press,job);

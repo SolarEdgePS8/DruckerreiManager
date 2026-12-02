@@ -3,6 +3,58 @@
 // account panel, including text added later by the simulation renderers.
 (()=>{
  const pairs={
+"Barcode-Freigabe für Pharmaverpackung":"Pharmaceutical barcode approval",
+"Der Datenmatrixcode liegt zu nah an der Stanzkontur. Die Verifikation muss vor Druckfreigabe wiederholt werden.":"The Data Matrix code is too close to the die line. Verification must be repeated before print approval.",
+"Ruhezone anpassen und Code verifizieren":"Adjust quiet zone and verify code",
+"Freigabemuster neu erstellen lassen":"Request a new approval sample",
+"Variable Seriennummern":"Variable serial numbers",
+"Eine CSV enthält doppelte Seriennummern. Die Auflage benötigt eindeutige Datensätze.":"A CSV contains duplicate serial numbers. The run requires unique records.",
+"Datensätze prüfen und Ausschussliste erzeugen":"Validate records and generate reject list",
+"Kundendatei zur Korrektur zurückgeben":"Return customer file for correction",
+"Sammelform für Kleinauflagen":"Gang run for short orders",
+"Vier Kundenaufträge teilen Material und Druckfarbe, aber nicht die Lieferfrist.":"Four customer jobs share substrate and ink but not delivery deadlines.",
+"Sammelform nach Frist und Menge optimieren":"Optimise gang run by deadline and volume",
+"Einzelmontagen mit festen Terminen planen":"Schedule individual impositions with fixed deadlines",
+"Flexoplatten-Ersatz im Expressauftrag":"Emergency flexo plate replacement",
+"Ein Plattensatz ist beschädigt. Die Ersatzform muss zum vorhandenen Register passen.":"A plate set is damaged. The replacement must match the existing register.",
+"Plattenversion und Passermarken prüfen":"Verify plate version and registration marks",
+"Ersatzform extern anfordern":"Order a replacement plate externally",
+"Audit der digitalen Freigabekette":"Digital approval trail audit",
+"Ein Auditor benötigt den Nachweis, welche PDF-Version tatsächlich gedruckt wurde.":"An auditor needs proof of which PDF version was printed.",
+"Freigabeprotokoll mit Auftragskennung abgleichen":"Match approval log to job ID",
+"Archiv und Freigabe manuell abgleichen":"Reconcile archive and approval manually",
+"Ausfall der Workflow-Warteschlange":"Workflow queue outage",
+"Der primäre Übergabedienst ist ausgefallen. Die bereits quittierten Aufträge dürfen nicht erneut gesendet werden.":"The primary handoff service has failed. Acknowledged jobs must not be sent again.",
+"Quittungen abgleichen und Ersatzdienst aktivieren":"Reconcile acknowledgements and activate fallback service",
+"Warteschlange manuell rekonstruieren":"Reconstruct the queue manually",
+"Voraussetzung: ":"Requires: ",
+"Freie Skillpunkte":"Available skill points",
+"Aktive Skills":"Active skills",
+"Dauerbonus: ":"Permanent bonus: ",
+"Vorstufenbonus":"Prepress bonus",
+"Karriere & Fortschritt":"Career & progression",
+"Vorstufe komplett beauftragen":"Commission complete prepress",
+"Noch kein Projekt abgeschlossen.":"No commission completed yet.",
+"Noch keine Entscheidungen.":"No decisions yet.",
+"35 % Abzug bei Verspätung.":"35% deduction for late delivery.",
+"freie Punkte":"available points",
+"fristgerecht":"on time",
+"verspätet":"late",
+"Qualitätsrisiko":"Quality risk",
+"Löhne erhöhen":"Raise wages",
+"Löhne senken":"Lower wages",
+"Entlassung":"Dismissal",
+"Qualitätsaudit":"Quality audit",
+"Arbeitssicherheitsaudit":"Safety audit",
+"Umweltaudit":"Environmental audit",
+"Eigene Anteile":"Owned shares",
+"Nächste Bewertung":"Next review",
+"Lieferziel":"Delivery target",
+"Gewinnziel":"Profit target",
+"Modus":"Mode",
+"Verwaltung ▴":"Administration ▴",
+"Verwaltungssprache":"Interface language",
+"Störungskosten":"Incident costs",
   'Druckerei Simulator':'Print Shop Simulator','WIRTSCHAFTSSIMULATION':'BUSINESS SIMULATION','Deutsch':'German','English':'English',
   'Finde deine ersten Kunden. Produziere selbst, arbeite mit Partnerwerken oder spezialisiere dich auf eine Nische.':'Find your first customers. Produce in-house, work with partner plants, or specialise in a niche.',
   'Neues Spiel starten':'Start new game','Spiel laden':'Load game','Credits':'Credits','Spiel verlassen':'Exit game','Dunkelmodus':'Dark mode','Hellmodus':'Light mode','Speichern':'Save','Profil':'Profile','Profil: Gast':'Profile: Guest','Spielerprofil wechseln':'Switch player profile',
@@ -35,7 +87,7 @@
   return out;
  }
  function translateNode(node,target){
-  if(node.nodeType===Node.TEXT_NODE){const value=translateText(node.nodeValue,target);if(value!==node.nodeValue)node.nodeValue=value;return}
+  if(node.nodeType===Node.TEXT_NODE){if(node.parentElement?.closest('[data-no-translate],script,style,input,textarea'))return;const value=translateText(node.nodeValue,target);if(value!==node.nodeValue)node.nodeValue=value;return}
   if(node.nodeType!==Node.ELEMENT_NODE)return;
   if(node.matches('script,style,input,textarea,[data-no-translate]'))return;
   for(const attr of attrs){if(node.hasAttribute(attr)){const value=translateText(node.getAttribute(attr),target);if(value!==node.getAttribute(attr))node.setAttribute(attr,value)}}
