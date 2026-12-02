@@ -17,6 +17,7 @@ let regionFocus=null, themePreference=null;
 let detailOpen=false;
 // UI-only page history; never serialized in a save or shared between profiles.
 let journey=[], journeyIndex=-1, journeyOwner=null;
+let journeyScrollToken=0, journeyPointerScroll=null;
 let shiftRecap=null;
 let selectedOperator=0;
 const openDetails=new Set();
@@ -819,6 +820,7 @@ function scrollToJourney(){
 }
 function switchPane(key,historyMove=false) {
   if(!Object.hasOwn(journeyNames,key))return;
+  if(!historyMove){journeyScrollToken++;journeyPointerScroll=null;}
   if(!historyMove){
     if(journeyOwner!==g||journey[journeyIndex]?.key!==pane){journeyOwner=g;journey=[{key:pane,y:window.scrollY}];journeyIndex=0;}
     if(key!==pane){
@@ -835,11 +837,24 @@ function switchPane(key,historyMove=false) {
 function moveJourney(delta){
   const next=journeyIndex+delta;
   if(next<0||next>=journey.length)return;
-  journey[journeyIndex].y=window.scrollY;
-  journeyIndex=next;const entry=journey[next];
-  switchPane(entry.key,true);window.scrollTo({top:entry.y,behavior:'instant'});
+  const savedPointer=journeyPointerScroll;journeyPointerScroll=null;
+  journey[journeyIndex].y=savedPointer&&savedPointer.owner===g&&savedPointer.index===journeyIndex?savedPointer.y:window.scrollY;
+  journeyIndex=next;const entry=journey[next],owner=g,token=++journeyScrollToken;
+  switchPane(entry.key,true);
+  const restore=()=>{if(token===journeyScrollToken&&owner===g&&viewMode==='play'&&journey[journeyIndex]===entry&&pane===entry.key)window.scrollTo({top:entry.y,behavior:'instant'});};
+  // Reapply after layout/ResizeObserver/translation settles; never restore a superseded page.
+  restore();requestAnimationFrame(()=>{restore();requestAnimationFrame(restore);});
 }
 el('journey-select').addEventListener('change',event=>switchPane(event.target.value));
+el('journey-nav').addEventListener('pointerdown',event=>{
+  const button=event.target.closest('button[data-act^="journey-"]');
+  if(!button||button.disabled)return;
+  journeyPointerScroll={owner:g,index:journeyIndex,y:window.scrollY};
+  // Native pointer focus must not scroll the sticky history controls into the page.
+  event.preventDefault();button.focus({preventScroll:true});
+});
+el('journey-nav').addEventListener('pointercancel',()=>{journeyPointerScroll=null;});
+for(const type of ['wheel','touchstart','keydown'])window.addEventListener(type,()=>{journeyScrollToken++;journeyPointerScroll=null;},{passive:true,capture:true});
 const mastForJourney=document.querySelector('.mast');
 if(typeof ResizeObserver==='function'&&mastForJourney)new ResizeObserver(()=>document.documentElement.style.setProperty('--mast-height',mastForJourney.offsetHeight+'px')).observe(mastForJourney);
 function advanceManual(role,key,operator=0) {

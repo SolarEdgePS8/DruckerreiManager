@@ -580,7 +580,7 @@ html:not([data-career]) .career-only{display:none}
 }
 
 /* Keep page history usable while scrolling, including desktop. Never scroll to the already sticky element. */
-#journey-anchor{height:0}.workspace{overflow-anchor:none}.journey-nav{position:sticky;top:var(--mast-height,64px);z-index:4}html{scroll-padding-top:calc(var(--mast-height,64px) + 72px)}
+#journey-anchor{height:0}html:has(#play-view:not([hidden])){overflow-anchor:none}.workspace{overflow-anchor:none}.journey-nav{position:sticky;top:var(--mast-height,64px);z-index:4}html{scroll-padding-top:calc(var(--mast-height,64px) + 72px)}
 @media (max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse){.journey-nav{top:0}html{scroll-padding-top:76px}}
 
 /* Compact permanent character identity, single source of truth: Career.characterBrief and Career.progress. */
