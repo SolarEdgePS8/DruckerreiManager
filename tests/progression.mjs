@@ -79,3 +79,5 @@ simulation(invalidHybrid)(`assert.equal(Career.progress().ranks,0);`);
 console.log('PASS cross-discipline prerequisites, matching focus, applied modifiers, dual trophy targets and save validation');
 
 import './character.mjs';
+
+import './career-goals.mjs';
