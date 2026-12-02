@@ -16,8 +16,34 @@ permissions:
   contents: read
 
 jobs:
-  economic-regression:
+  preflight:
     if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      reuse: ${{ steps.evidence.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+      - name: Confirm exact current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: node scripts/release-gate.mjs
+      - name: Verify identical tree and successful PR evidence
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/reuse-verified-checks.mjs
+  economic-regression:
+    needs: preflight
+    if: needs.preflight.outputs.reuse != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     strategy:
@@ -56,8 +82,8 @@ jobs:
           BALANCE_POLICIES: ${{ matrix.policy || 'deadline,value,short' }}
         run: node tests/native-strategy-balance.mjs
   publish:
-    needs: economic-regression
-    if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha))) && needs.economic-regression.result == 'success'
+    needs: [preflight, economic-regression]
+    if: always() && needs.preflight.result == 'success' && ((needs.preflight.outputs.reuse == 'true' && needs.economic-regression.result == 'skipped') || (needs.preflight.outputs.reuse == 'false' && needs.economic-regression.result == 'success'))
     permissions:
       contents: write
     concurrency:
@@ -65,6 +91,11 @@ jobs:
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout private source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -84,6 +115,7 @@ jobs:
           find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
 
       - name: Checkout known-good native reference (read only)
+        if: needs.preflight.outputs.reuse != 'true'
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: 52a045bae0741066cc3cd60f522a41c8034638ce
@@ -91,8 +123,15 @@ jobs:
           persist-credentials: false
 
       - name: Run complete registered deterministic suite
+        if: needs.preflight.outputs.reuse != 'true'
         run: node scripts/run-tests.mjs --run
 
+      - name: Validate release tooling
+        run: |
+          set -euo pipefail
+          missing=()
+          for tool in python3 openssl git; do command -v "$tool" >/dev/null || missing+=("$tool"); done
+          if (( ${#missing[@]} )); then apt-get update && apt-get install -y --no-install-recommends "${missing[@]}"; fi
       - name: Validate release credentials are configured
         env:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
@@ -196,7 +235,7 @@ jobs:
       - name: Install browser regression tools
         run: |
           npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
-          "$RUNNER_TEMP/browser-test/node_modules/.bin/playwright" install --with-deps chromium webkit
+          node -e 'const p=require(process.env.RUNNER_TEMP+"/browser-test/node_modules/playwright");for(const e of [p.chromium,p.webkit])if(!require("fs").existsSync(e.executablePath()))throw Error("Pinned browser image mismatch")'
 
       - name: Require desktop and mobile regression tests before staging
         env:
@@ -211,12 +250,13 @@ jobs:
         run: node qa/cloud-browser.cjs
 
       - name: Require full area navigation and scroll acceptance before publishing
+        if: needs.preflight.outputs.reuse != 'true'
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: node qa/mobile-touch.cjs
 
       - name: Upload private UI screenshots
-        if: always()
+        if: always() && needs.preflight.outputs.reuse != 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: release-ui-scroll-audit
@@ -236,11 +276,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export RELEASE_FILE="$RUNNER_TEMP/encrypted-game/index.html"
-          export PREVIOUS_SHA
-          PREVIOUS_SHA=$(gh api "repos/$GITHUB_REPOSITORY/contents/release/index.html?ref=encrypted-release" --jq .sha 2>/dev/null || true)
-          node -e 'const fs=require("fs"); const data={message:"Stage verified encrypted release "+process.env.GITHUB_SHA.slice(0,12),branch:"encrypted-release",content:fs.readFileSync(process.env.RELEASE_FILE).toString("base64")};if(process.env.PREVIOUS_SHA)data.sha=process.env.PREVIOUS_SHA;process.stdout.write(JSON.stringify(data))' > "$RUNNER_TEMP/staged-release.json"
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/release/index.html" --input "$RUNNER_TEMP/staged-release.json" --jq .commit.sha
+          node scripts/stage-encrypted-release.mjs "$RUNNER_TEMP/encrypted-game/index.html"
 
       - name: Checkout public website
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683

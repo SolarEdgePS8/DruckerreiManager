@@ -162,3 +162,5 @@ https://solaredgeps8.github.io/DruckereiManager-Play/
 Der Workflow `Publish encrypted game` nutzt GAME_PASSWORD und DEPLOY_TOKEN. Bei HTTP 403 muss der Fine-grained Token für das öffentliche Repository Contents: Read and write erhalten. Als Recovery wird die verifizierte verschlüsselte Datei auf dem privaten Branch `encrypted-release` unter `release/index.html` hinterlegt. Eine manuelle Veröffentlichung darf nur nach erfolgreichem Browser-Gate erfolgen.
 
 Kein Passwort oder Token im Repository hinterlegen. Ein starkes, zufälliges Spielpasswort verwenden; statische Verschlüsselung kann offline angegriffen werden und autorisierte Spieler können entschlüsselten Code extrahieren.
+
+Release-Beschleunigung: [identische PR-Prüfnachweise und vorinstallierte Browser](docs/release-acceleration-20261202.md). Fehlende Nachweise lösen weiterhin die vollständige Prüfung aus.

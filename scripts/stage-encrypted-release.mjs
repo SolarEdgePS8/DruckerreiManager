@@ -1,0 +1,17 @@
+import fs from 'node:fs';
+import {REPO} from './release-policy.mjs';
+const repo=process.env.GITHUB_REPOSITORY,token=process.env.GH_TOKEN,source=process.env.GITHUB_SHA,file=process.argv[2];
+if(repo!==REPO||!token||!/^[a-f0-9]{40}$/.test(source||'')||!file)throw Error('Invalid staging context');
+const content=fs.readFileSync(file);
+if(!content.length||!content.toString('utf8').toLowerCase().includes('staticrypt'))throw Error('Missing encrypted artifact');
+const url=(process.env.GITHUB_API_URL||'https://api.github.com')+'/repos/'+repo+'/contents/release/index.html';
+const headers={Authorization:'Bearer '+token,Accept:'application/vnd.github+json','Content-Type':'application/json','X-GitHub-Api-Version':'2022-11-28'};
+const req=(url,options={})=>fetch(url,{headers,signal:AbortSignal.timeout(30000),...options});
+const prior=await req(url+'?ref=encrypted-release');
+if(!prior.ok&&prior.status!==404)throw Error('Staging read HTTP '+prior.status);
+const sha=prior.ok?(await prior.json()).sha:null;
+if(prior.ok&&!/^[a-f0-9]{40}$/.test(sha||''))throw Error('Invalid staging blob');
+const data={message:'Stage verified encrypted release '+source.slice(0,12),branch:'encrypted-release',content:content.toString('base64'),...(sha?{sha}:{})};
+const result=await req(url,{method:'PUT',body:JSON.stringify(data)});
+if(!result.ok)throw Error('Staging write HTTP '+result.status);
+console.log('Private encrypted staging commit '+(await result.json()).commit.sha);
