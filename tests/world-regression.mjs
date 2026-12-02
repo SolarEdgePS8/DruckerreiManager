@@ -11,3 +11,15 @@ Career.checkpoint();JSON.stringify(SaveCodec.unpack(readSave()))
 `);
 simulation(JSON.parse(saved))(`assert(Career.resume());assert.equal(g.sites.length,5);assert(g.sites.some(s=>s.id==='sued'));assert(g.sites.some(s=>s.id==='nord'));assert(livingValidate(g.living));assert(Career.checkpoint());`);
 console.log('PASS five-region save reload, premature payment rejected, invalid quote rejected, exact credit repayment and world schema checks');
+
+simulation()(`
+start(newFounding('Sales audit',13));assert(rentFirstSite(g,'hafen'));ensureShop(g);Career.checkpoint();const site=g.sites[0];
+assert(livingAction(g,site,'enable'));livingSite(g,site).rivalShare=85;
+const offer=orderAvailable(g,site)[0];assert(offer.starter);assert(!newOrder(g,site,offer.id,100));
+const person=hire(g,site,candidates(g)[0].id);assert(person);person.role='sales';person.shift='early';site.shop.autoSales=true;
+automaticSales(g,site);assert.equal(site.shop.jobs.length,1);assert.equal(site.shop.jobs[0].spec,offer.id);assert(site.shop.jobs[0].price>0);automaticSales(g,site);assert.equal(site.shop.jobs.length,1);
+site.shop.completed=5;assert(worldAction(g,site,'export-ch'));const w=worldState(g),spec=worldForeignOffers(g,site)[0],job=newOrder(g,site,spec.id,90);assert(job);job.phase='invoice';job.invoice=g.t+HOUR;job.delivered=g.t;job.quality={pass:true};
+w.market.ch.rate=spec.foreignRate+5;const previous=g.cash;assert(factorInvoice(g,site,job));assert.equal(w.market.ch.orders,1);assert.equal(job.factorFee,moneyRound(job.price*.065));assert(Math.abs(g.cash-previous-job.price+job.factorFee)<.02);assert(!factorInvoice(g,site,job));assert.equal(w.market.ch.orders,1);
+Career.checkpoint();const before=g.cash;Career.decide('ceo','report');assert.equal(g.cash,before-500);
+`);
+console.log('PASS sales automation lower-bid fallback, repeated action guard, FX factoring fee on final invoice and exact board report cost');
