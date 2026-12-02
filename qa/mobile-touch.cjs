@@ -34,8 +34,9 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
   assert(await current.isVisible());
   assert(await current.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('#command-center'))&Node.DOCUMENT_POSITION_FOLLOWING)),name+' '+key+' task-first DOM');
   assert(await p.evaluate(()=>Boolean(document.querySelector('#command-center').compareDocumentPosition(document.querySelector('#career-hud'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  const pageStart=await p.evaluate(()=>scrollY);
   for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
-   await p.evaluate(r=>window.scrollTo({top:r*(document.documentElement.scrollHeight-innerHeight),behavior:'instant'}),ratio);
+   await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
    await p.screenshot({path:shotDir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
    assert(await nav.isVisible());
    const dock=await nav.boundingBox();assert(dock&&dock.y>=0&&dock.y+dock.height<=v.height+1,name+' dock viewport');
@@ -60,21 +61,24 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
  }finally{await b.close()}
  }
+ for(const [profile,opts] of [['desktop',{viewport:{width:1440,height:900}}],['tablet',{viewport:{width:768,height:1024},hasTouch:true}]]){
  const desktop=await chromium.launch();try{
-  const p=await desktop.newPage({viewport:{width:1440,height:900}}),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  const p=await desktop.newPage(opts),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(url);await p.locator('[data-act=new]').click();await p.locator('#new-form input').fill('Desktop QA');await p.locator('#new-form button').click();await p.locator('[data-act=rent-first][data-key=hafen]').click();
-  const dir='qa-artifacts/desktop';fs.mkdirSync(dir,{recursive:true});
+  const dir='qa-artifacts/'+profile;fs.mkdirSync(dir,{recursive:true});
   for(const key of ['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money']){
    await p.locator('#journey-select').selectOption(key);assert.equal(await p.evaluate(()=>pane),key);
-   for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
-    await p.evaluate(r=>window.scrollTo({top:r*(document.documentElement.scrollHeight-innerHeight),behavior:'instant'}),ratio);
+   const pageStart=await p.evaluate(()=>scrollY);
+  for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
+    await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
     assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Desktop '+key+' overflow');
     await p.screenshot({path:dir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
    }
   }
   await p.locator('#journey-back').click();assert.equal(await p.evaluate(()=>pane),'market');
   await p.locator('#journey-forward').click();assert.equal(await p.evaluate(()=>pane),'money');
-  assert.deepEqual(errors,[]);await p.close();console.log('PASS Desktop all areas and history');
+  assert.deepEqual(errors,[]);await p.close();console.log('PASS '+profile+' all areas and history');
  }finally{await desktop.close()}
+ }
  }finally{server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

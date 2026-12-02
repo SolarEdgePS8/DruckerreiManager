@@ -578,3 +578,7 @@ html:not([data-career]) .career-only{display:none}
 @media (max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse){
  .journey-nav{position:sticky;top:0;z-index:4;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr) minmax(0,1fr);margin:4px 0 8px;padding:5px;gap:4px}.journey-nav button{font-size:12px;padding:4px;white-space:normal}.journey-nav select{font-size:16px;padding:4px}.journey-current span{font-size:10px}.workspace{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom))}html{scroll-padding-bottom:calc(88px + env(safe-area-inset-bottom));scroll-padding-top:72px}#journey-nav{scroll-margin-top:0}.station-panel h2{font-size:19px}.station-panel .section-title{gap:4px;flex-wrap:wrap}.career-hud{grid-template-columns:auto minmax(0,1fr)}.career-next{font-size:12px}.character-hud{gap:6px}.character-hud button{font-size:13px}.workbench-actions>button.primary{font-weight:700}.workbench-actions>button{min-height:48px}
 }
+
+/* Keep page history usable while scrolling, including desktop. Never scroll to the already sticky element. */
+#journey-anchor{height:0}.workspace{overflow-anchor:none}.journey-nav{position:sticky;top:var(--mast-height,64px);z-index:4}html{scroll-padding-top:calc(var(--mast-height,64px) + 72px)}
+@media (max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse){.journey-nav{top:0}html{scroll-padding-top:76px}}

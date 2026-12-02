@@ -809,7 +809,7 @@ function renderJourney(){
 }
 function scrollToJourney(){
   if(matchMedia('(max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse)').matches){
-    el('journey-nav').scrollIntoView({block:'start',behavior:'instant'});
+    window.scrollTo({top:window.scrollY+el('journey-anchor').getBoundingClientRect().top,behavior:'instant'});
   }else window.scrollTo({top:0,behavior:'instant'});
 }
 function switchPane(key,historyMove=false) {
@@ -835,6 +835,8 @@ function moveJourney(delta){
   switchPane(entry.key,true);window.scrollTo({top:entry.y,behavior:'instant'});
 }
 el('journey-select').addEventListener('change',event=>switchPane(event.target.value));
+const mastForJourney=document.querySelector('.mast');
+if(typeof ResizeObserver==='function'&&mastForJourney)new ResizeObserver(()=>document.documentElement.style.setProperty('--mast-height',mastForJourney.offsetHeight+'px')).observe(mastForJourney);
 function advanceManual(role,key,operator=0) {
   if(operator===0&&findSite()?.shop.founderRetired)return;
   const site=findSite();
