@@ -1,26 +1,24 @@
-# Zusammenarbeit, Merge und Live-Freigabe
+# Zusammenarbeit und Veröffentlichung
 
-Führende Regeln: [AGENTS.md](AGENTS.md), [Architekturplan](docs/modular-architecture-roadmap-20261202.md).
+## Normaler Ablauf
 
-## Rollen und Arbeitsablauf
+Chat-Auftrag → Arbeitsbranch → Pull Request → Merge in main → automatische Tests → verschlüsselte Veröffentlichung → Live-Test.
 
-SolarEdgePS8 ist Owner; epitonius-coder ist Mitwirkender. KI-Agenten handeln ausschließlich unter der Identität ihres autorisierenden Nutzers. Kein direkter Push auf main, kein Force-Push, keine ungeprüfte Publikation. Ein klarer Cluster pro Arbeitsbranch und PR; parallele Dateiänderungen koordinieren, aktuellen main integrieren, exakten Head festhalten, bestehende Spielstände schützen. Nur verschlüsselte Release-Ausgabe im öffentlichen Repository.
+SolarEdgePS8 ist Owner; epitonius-coder und weitere berechtigte Mitwirkende arbeiten unter ihrem eigenen Konto. Parallele Branches koordinieren, main integrieren, Konflikte lösen, Spielstände schützen. Kritische Änderungen an CI, Auth, Save/Cloud und Datenbank mit dem Owner abstimmen. Reviews sind empfohlen, nicht mehr als zusätzlicher Release-Blocker erzwungen. Keine erfundenen Tests, keine direkten öffentlichen Pushes, kein Force-Push. Bei Owner-Auftrag darf die endgültige vollständige Prüfung nach Merge auf main erfolgen.
 
-## Zwei Freigabewege
+## Release starten
 
-**Owner / Chat:** Der Owner kann ausdrücklich per Chat die Integration und Veröffentlichung beauftragen. Die KI darf unter dessen authentifiziertem GitHub-Konto den konfliktfreien und aktuellen PR mit erwartetem Head-SHA mergen. Eine zweite Person ist nicht erforderlich. Der Merge startet die automatischen Prüfungen auf dem endgültigen main-Commit. Das Gate erkennt den Owner anhand von GitHubs merged_by.login, nicht anhand eines Kommentars oder eines vorgetäuschten Reviews. Offene CHANGES_REQUESTED sperren weiterhin. Kein ungeprüfter Public-Push.
+- Normal: Merge in main startet `publish-game.yml` automatisch.
+- Ersatzweg aus Chat: Owner-Kommentar auf einem PR exakt `/publish <vollständiger aktueller main-SHA>`. Der Workflow verwendet ausschließlich den default-branch/main-Commit, niemals Code aus dem kommentierten PR.
+- Manuell: GitHub Actions → Publish encrypted game → Run workflow → main. SHA optional; wenn angegeben, muss er exakt stimmen.
+- CLI: `node scripts/merge-reviewed-pr.mjs <PR>` (Dry Run), `--apply` integriert den konfliktfreien PR mit aktuellem main und erwarteter Head-SHA. Alter Schalter `--owner-apply` bleibt kompatibel. Kein --admin.
 
-**Mitwirkende:** Standardmäßig vor Merge grüne Pull request validation, Mobile touch acceptance und Living Industry economic simulation auf dem aktuellen PR-Head, unabhängige APPROVE-Review eines berechtigten anderen Kontos auf exakt diesem Head mit VISUAL-QA: PASS und Link zum erfolgreichen Mobile-Run nach Sichtung der Screenshots. Wenn der Owner einen PR selbst autorisiert und mergt, gilt der Owner-Weg. Keine Selbstfreigabe durch andere Konten. Bei fehlenden PR-Events können exakte Branch-/Head-Runs manuell gestartet werden; alte und fremde Runs zählen nicht.
+## Qualität und Sicherheit
 
-## Merge und automatische Veröffentlichung
+Der eine Publish-Workflow enthält alle 13 Wirtschaftssimulationsjobs und danach Syntax-, Charakter-, Karriere-, Krisen-, Save-, Smoke-, Tycoon-, CEO-, Modus-, Progression-, Cloud-, Verschlüsselungs- sowie Desktop-/Mobile- und Scrollprüfungen. Screenshots werden privat archiviert; 3px Scroll-Toleranz bleibt. Die vollständige geplante Architekturabnahme ist davon getrennt.
 
-1. CLI: node scripts/merge-reviewed-pr.mjs <PR> (Dry Run), --apply (Standardweg) oder --owner-apply (expliziter Owner-Auftrag unter authentifiziertem Owner-Login). Chat-Connector kann den entsprechenden Merge mit expected_head_sha ausführen. Squash bevorzugt, normaler Merge zulässig. Keine automatischen Branch-Löschungen, kein --admin, kein Rebase.
-2. Ein Merge startet publish-game.yml. Wiederholung manuell auf main mit exakt angegebenem source_sha. Kein direkter Public-Push. Der Release-Workflow prüft den endgültigen main-Commit: alle 13 Wirtschaftssimulationsjobs, Syntax, Charakter, Karriereziele, Krisen, Save-Kompatibilität/umfangreiche Saves sowie bestehende Smoke-, Tycoon-, CEO-, Modus-, Progression-, Cloud-, Verschlüsselungs- und Browserprüfungen. Nicht alle geplanten Architekturtests sind damit abgedeckt.
-3. Browser: 13 Bereiche, Desktop/Tablet/Android/iPhone/320px/Querformat, Navigation/Scroll, Charakter, Saves und Sprachen gemäß Plan. Sticky-Navigation per echten Touchscreen-Koordinaten bedienen (Hit-Test und 44px-Ziel), 3px Scroll-Toleranz bleibt. Screenshot-Artefakt erforderlich. Menschliche Sichtprüfung beim Owner-Weg empfohlen, nicht zwingend; nicht als durchgeführt behaupten.
-4. Release-Gate verlangt aktuelle main-Spitze, eindeutig zugehörigen gemergten PR, identischen Git-Tree und Abstammung vom vorherigen main. Owner-Merge oder unabhängige Review mit erfolgreichen PR-Nachweisen erforderlich. Alle Release-Tests müssen vorher erfolgreich sein. Vor Staging und öffentlichem Push main erneut prüfen, Veröffentlichung serialisieren. Nur sechs erlaubte verschlüsselte öffentliche Dateien. Danach Pages-Hash und Live-Smoke prüfen.
-5. Bei Fehler oder neuer main-Spitze: alten Kandidaten nicht veröffentlichen; neue Version prüfen. Bei Fehler nach Veröffentlichung nur dokumentierten, zuvor geprüften verschlüsselten Build wiederherstellen, sofern Save-Lesbarkeit gesichert ist. Keine Rückmigration oder Löschung von Spielständen.
-6. Keine kostenpflichtigen Dienste oder Tarifänderungen. Bei erschöpfter Gratisquote stoppen.
+Die Veröffentlichung hängt nicht mehr von historischen PR-Runs, GitHub-PR-Zuordnung, Reviewer-Identität oder Freigabekommentaren ab. Stattdessen werden alle Release-Tests im selben Workflow auf dem exakten aktuellen main ausgeführt. Die Quelle wird vor Build, Staging und öffentlichem Push erneut geprüft. Nur sechs erlaubte öffentliche Dateien; keine Secrets, kein Quellcode, kein echter Save. Bei Fehler kein Public-Push. Keine parallelen Veröffentlichungen. Danach Pages-Hash und Live-Smoke auf gleicher Quellversion prüfen.
 
-## Repository-Schutz
+Bei Fehler nach Deployment nur zuvor geprüften verschlüsselten Build mit gesicherter Save-Lesbarkeit wiederherstellen. Keine Rückmigration oder Löschung von Spielständen. Keine kostenpflichtigen Dienste oder Tarifänderung. Bei erschöpfter Gratisquote stoppen.
 
-Private main: falls kostenlos verfügbar, PR-Pflicht, Force-Push/Löschen sperren. Native Regeln so konfigurieren, dass der Owner den Chat-Integrationsweg nutzen kann; keine obligatorische Fremdfreigabe für Owner. Öffentliche main nur über autorisierten Release-Mechanismus. Ohne nativen Schutz können Schreibberechtigte die Workflows ändern oder direkt pushen; das Prozess-Gate ist keine separate Sicherheitsgrenze. Alte Workflow-Läufe übernehmen neue Regeln nicht rückwirkend.
+Native GitHub-Rechte bleiben maßgeblich; optionalen Branch-Schutz ohne Pflicht-Zweitfreigabe konfigurieren. Ohne nativen Schutz sind die Entwicklungsregeln organisatorisch, keine technische Grenze gegen Schreibberechtigte.

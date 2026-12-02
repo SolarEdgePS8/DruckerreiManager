@@ -1,25 +1,19 @@
 name: Publish encrypted game
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
-        description: 'Exact 40-character current main commit SHA'
-        required: true
+        description: 'Optional: exact current main commit SHA'
+        required: false
         type: string
-  push:
-    branches: [main]
-    paths:
-      - 'game/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'qa/**'
-      - '.github/workflows/publish-game.yml'
+  issue_comment:
+    types: [created]
 
 permissions:
-  contents: write
-  pull-requests: read
-  actions: read
+  contents: read
 
 concurrency:
   group: publish-game
@@ -27,13 +21,49 @@ concurrency:
 
 jobs:
   economic-regression:
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/living-balance.yml
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {days: 30, seed: 13}
+          - {days: 90, seed: 13}
+          - {days: 365, seed: 13, mode: normal, policy: deadline}
+          - {days: 365, seed: 13, mode: normal, policy: value}
+          - {days: 365, seed: 13, mode: normal, policy: short}
+          - {days: 365, seed: 13, mode: hard, policy: deadline}
+          - {days: 365, seed: 13, mode: hard, policy: value}
+          - {days: 365, seed: 13, mode: hard, policy: short}
+          - {days: 365, seed: 13, mode: hardcore, policy: deadline}
+          - {days: 365, seed: 13, mode: hardcore, policy: value}
+          - {days: 365, seed: 13, mode: hardcore, policy: short}
+          - {days: 30, seed: 57}
+          - {days: 90, seed: 57}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate release source before simulation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: node scripts/release-gate.mjs
+      - name: Native gameplay with Living Industry enabled
+        env:
+          BALANCE_LIVING: '1'
+          BALANCE_DAYS: ${{ matrix.days }}
+          BALANCE_SEEDS: ${{ matrix.seed }}
+          BALANCE_MODES: ${{ matrix.mode || 'normal,hard,hardcore' }}
+          BALANCE_POLICIES: ${{ matrix.policy || 'deadline,value,short' }}
+        run: node tests/native-strategy-balance.mjs
   publish:
     needs: economic-regression
-    if: github.ref == 'refs/heads/main' && needs.economic-regression.result == 'success'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha))) && needs.economic-regression.result == 'success'
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -41,6 +71,13 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Confirm exact current main before build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: node scripts/release-gate.mjs
 
       - name: Validate release policy tests before build
         run: node tests/release-policy.mjs
@@ -208,18 +245,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Verify exact merged PR and owner authorization or independent review
+      - name: Confirm tested source is still current main before staging
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_SOURCE: ${{ inputs.source_sha }}
-        run: |
-          node tests/release-policy.mjs
-          node scripts/release-gate.mjs
-
-      - name: Reject stale source before staging
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-gate.mjs --current-main-only
+        run: node scripts/release-gate.mjs
 
       - name: Save verified encrypted release in private staging branch
         env:
@@ -244,7 +274,7 @@ jobs:
       - name: Reject stale source before public push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-gate.mjs --current-main-only
+        run: node scripts/release-gate.mjs
 
       - name: Publish only encrypted output
         working-directory: public-site
@@ -262,7 +292,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
-          node ../scripts/release-gate.mjs --current-main-only
+          node ../scripts/release-gate.mjs
           git push origin HEAD:main
 
       - name: Verify the exact encrypted release is actually served by Pages
