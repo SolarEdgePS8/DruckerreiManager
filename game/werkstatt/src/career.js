@@ -613,7 +613,7 @@ function validateWorkshop(w){
  if(w==null)return;
  if(typeof livingValidate==='function'&&!livingValidate(w.living))throw Error('Invalid Living Industry state');
  if(w.version!==2||!Number.isFinite(w.t)||w.t<0||!Number.isFinite(w.cash)||!w.total||
- !Array.isArray(w.sites)||w.sites.length>3||!w.sites.every(site=>["hafen","mitte","west"].includes(site.id)&&Array.isArray(site.people)&&Array.isArray(site.presses)&&Array.isArray(site.shop?.jobs))||
+ !Array.isArray(w.sites)||w.sites.length>Object.keys(REGIONS).length||new Set(w.sites.map(site=>site?.id)).size!==w.sites.length||!w.sites.every(site=>site&&Object.hasOwn(REGIONS,site.id)&&Array.isArray(site.people)&&Array.isArray(site.presses)&&Array.isArray(site.shop?.jobs))||
  !Object.values(w.total).every(Number.isFinite)||!validInt(w.careerDividend??0,0,1e12))throw Error("Invalid workshop");
 }
 $("savenow").onclick=async()=>{if(!checkpoint()){status(storageStatus(),storageStatus());slotInfo();return}status("Spielstand lokal gespeichert.","Game saved locally.");slotInfo();if(cloud?.session&&cloudBound===KEY&&cloudRevision!==null){await cloudPush(false);slotInfo()}};
@@ -688,7 +688,7 @@ function collect(){
  const today=sameDay(g.t)+(s.dayOffset||0);
  while(s.day<today){
   s.day++;const before=s.cash;managementDay(Boolean(done));
-  if(s.cash!==before)book(g,'overhead',s.cash-before);
+  if(s.cash!==before)book(g,'overhead',s.cash-before,null,g.t,true);
   expansionDay();
   s.history.unshift({day:s.day-1,revenue:s.dayRevenue,costs:s.dayCosts});s.history=s.history.slice(0,14);s.dayRevenue=0;s.dayCosts=0;
  }
@@ -718,7 +718,7 @@ function decide(group,key){
  if(group==='industry'){if(expansionAction(key))checkpoint();return;}
  const ok=group==='focus'?setFocus(key):group==='skill'?unlock(key):group==='ceo'?ceoAction(key):businessAction(key);
  if(!ok)return;
- if(s.cash!==before)book(g,key==='loan'||key==='repay'?key:key==='investor'?'equity':'overhead',s.cash-before);
+ if(s.cash!==before)book(g,key==='loan'||key==='repay'?key:key==='investor'?'equity':'overhead',s.cash-before,null,g.t,true);
  g.debt=s.debt;previous=totals(g);checkpoint();
 }
 function accounts(){

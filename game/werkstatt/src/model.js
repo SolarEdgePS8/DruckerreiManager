@@ -158,8 +158,9 @@ const sameDay = t => 1 + Math.floor((t / HOUR + 8) / 24);
 const currentHour = g => Math.floor(g.t / HOUR + 1e-7);
 const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' → ');
 
-function book(g, type, amount, site = null, at = g.t) {
-  if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
+function book(g, type, amount, site = null, at = g.t, alreadyPriced=false) {
+  // Manager charges and financing are final amounts, not a second production-cost quote.
+  if(!alreadyPriced&&amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
   if(amount<0&&site&&["energy","electricity"].includes(type)&&typeof livingEnergy==="function")amount*=livingEnergy(g,site);
   amount = moneyRound(amount);
   if (!amount) return 0;
