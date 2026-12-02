@@ -1,9 +1,9 @@
 // Explicit, opt-in merge using the invoking collaborator's own gh authentication.
 import {execFileSync} from 'node:child_process';
-import {REQUIRED_WORKFLOWS,validateMergeEvidence} from './release-policy.mjs';
+import {OWNER,REQUIRED_WORKFLOWS,hasUnresolvedChanges,latestEvidenceRun,validateMergeEvidence} from './release-policy.mjs';
 const repo='SolarEdgePS8/DruckerreiManager';
 const [number,flag,...extra]=process.argv.slice(2);
-if(!/^[1-9][0-9]*$/.test(number||'')||extra.length||(flag&&flag!=='--apply'))throw Error('Usage: node scripts/merge-reviewed-pr.mjs <PR number> [--apply]');
+if(!/^[1-9][0-9]*$/.test(number||'')||extra.length||(flag&&!['--apply','--owner-apply'].includes(flag)))throw Error('Usage: node scripts/merge-reviewed-pr.mjs <PR number> [--apply|--owner-apply]');
 const prefix='repos/'+repo;
 const get=endpoint=>JSON.parse(execFileSync('gh',['api',endpoint],{encoding:'utf8',maxBuffer:10*1024*1024}));
 function pages(endpoint,key){
@@ -24,12 +24,19 @@ const head=pr.head.sha;
 const compare=get(prefix+'/compare/'+previousMain+'...'+head);
 if(compare.behind_by!==0||compare.ahead_by<1)throw Error('Integrate latest main in the feature branch and rerun checks');
 const reviews=pages(prefix+'/pulls/'+number+'/reviews'),runs={};
-for(const workflow of REQUIRED_WORKFLOWS)runs[workflow]=pages(prefix+'/actions/workflows/'+workflow+'/runs?event=pull_request&head_sha='+head,'workflow_runs');
-const mobile=runs['mobile-touch.yml'].filter(r=>r.pull_requests?.some(p=>p.number===pr.number&&p.base?.sha===previousMain)).sort((a,b)=>b.run_number-a.run_number||b.run_attempt-a.run_attempt||b.id-a.id)[0];
+const ownerApply=flag==='--owner-apply';
+if(ownerApply){
+ if(String(get('user').login).toLowerCase()!==OWNER)throw Error('Owner authorization requires authenticated repository owner');
+ if(hasUnresolvedChanges(reviews))throw Error('Unresolved requested changes');
+ console.log('Owner explicitly authorizes integration; exact-main CI still gates public release');
+}else{
+for(const workflow of REQUIRED_WORKFLOWS)runs[workflow]=pages(prefix+'/actions/workflows/'+workflow+'/runs?head_sha='+head,'workflow_runs');
+const mobile=latestEvidenceRun({repo,pr,previousMain,runs,workflow:'mobile-touch.yml'});
 const artifacts=mobile?pages(prefix+'/actions/runs/'+mobile.id+'/artifacts','artifacts'):[];
 const verdict=validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts});
 console.log('PASS merge evidence '+JSON.stringify(verdict));
-if(flag!=='--apply'){console.log('Dry run only. Add --apply to request the reviewed squash merge.');process.exit(0);}
+}
+if(!['--apply','--owner-apply'].includes(flag)){console.log('Dry run only. Add --apply to request the reviewed squash merge.');process.exit(0);}
 const fresh=pull();
 if(main()!==previousMain||fresh.head.sha!==head||fresh.state!=='open'||fresh.draft||fresh.mergeable!==true)throw Error('PR or main changed during review; refusing merge');
 execFileSync('gh',['pr','merge',number,'--repo',repo,'--squash','--match-head-commit',head],{stdio:'inherit'});

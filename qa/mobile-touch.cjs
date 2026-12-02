@@ -45,16 +45,31 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   }
  }
+ // Use an actual viewport-coordinate touch for visible sticky history controls.
+ // Locator.tap may first invoke scrollIntoViewIfNeeded and change the very
+ // scroll offset being tested. Assert visibility and real hit-testing rather
+ // than forcing or clicking through an overlay. Keep the 3px restoration gate.
+ const historyTap=async(sel)=>{
+  const hit=await p.locator(sel).evaluate(button=>{
+   const r=button.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+   return {x,y,width:r.width,height:r.height,scroll:scrollY,hit:button.contains(document.elementFromPoint(x,y)),enabled:!button.disabled,visible:r.left>=0&&r.top>=0&&r.right<=innerWidth+1&&r.bottom<=innerHeight+1};
+  });
+  assert(hit.enabled&&hit.visible&&hit.hit&&hit.width>=44&&hit.height>=44,name+' history control must be visible and genuinely tappable '+JSON.stringify(hit));
+  await p.evaluate(()=>{window.__qaHistoryPointer=null;document.addEventListener('pointerdown',e=>{window.__qaHistoryPointer={scroll:scrollY,action:e.target.closest('button')?.dataset.act};},{once:true,capture:true});});
+  await p.touchscreen.tap(hit.x,hit.y);
+  const event=await p.evaluate(()=>window.__qaHistoryPointer);
+  assert(event&&Math.abs(event.scroll-hit.scroll)<=3,name+' physical touch must not scroll before history dispatch '+JSON.stringify({hit,event}));
+ };
  const moneyOffset=await p.evaluate(()=>scrollY);
  assert(moneyOffset>3,name+' finance page must actually be scrolled');
- await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'market');
- await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'regions');
- await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'market');
- await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');
+ await historyTap('#journey-back');assert.equal(await p.evaluate(()=>pane),'market');
+ await historyTap('#journey-back');assert.equal(await p.evaluate(()=>pane),'regions');
+ await historyTap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'market');
+ await historyTap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');
  await p.waitForFunction(y=>Math.abs(scrollY-y)<=3,moneyOffset,{timeout:2000}).catch(async()=>{assert.fail(name+' history scroll restoration: '+JSON.stringify(await p.evaluate(expected=>({expected,actual:scrollY,max:document.documentElement.scrollHeight-innerHeight,navTop:document.querySelector('#journey-nav').getBoundingClientRect().top}),moneyOffset)));});
  await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
  assert(Math.abs(await p.evaluate(()=>scrollY)-moneyOffset)<=3,name+' stable history scroll restoration');
- await tap('#journey-back');await p.locator('#journey-select').selectOption('hall');assert(await p.locator('#journey-forward').isDisabled());
+ await historyTap('#journey-back');await p.locator('#journey-select').selectOption('hall');assert(await p.locator('#journey-forward').isDisabled());
  await tap('#mobile-nav [data-key=director]');await tap('.living-panel [data-key=enable]');assert.equal(await p.evaluate(()=>g.living.enabled),true);await tap('.living-panel [data-key=pv]');assert.equal(await p.evaluate(()=>livingSite(g,findSite()).pv),1);await p.locator('.world-panel summary').tap();assert(await p.locator('.world-panel [data-key=hall]').isVisible());await p.locator('.world-panel [data-key=hall]').tap();assert(await p.evaluate(()=>worldState(g).halls[findSite().id].due>0));await p.locator('.living-panel [data-change=graphics]').selectOption('eco');assert.equal(await p.evaluate(()=>document.documentElement.dataset.graphics),'eco');
  await tap('#navsaves');assert(await p.locator('#savenow').isVisible());const s=await p.locator('#savenow').boundingBox();assert(s.y>=0&&s.y+s.height<=v.height+1,name+' save button above fold '+JSON.stringify(s));await tap('#savenow');assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);
  await p.locator('#account-language').selectOption('en');await tap('#account-close');assert.match(await nav.locator('[data-key=desk]').innerText(),/Orders/);await tap('#mobile-nav [data-key=desk]');

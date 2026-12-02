@@ -26,8 +26,14 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
+  economic-regression:
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/living-balance.yml
+  publish:
+    needs: economic-regression
+    if: github.ref == 'refs/heads/main' && needs.economic-regression.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -36,13 +42,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require independent review and exact tested merged PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+      - name: Validate release policy tests before build
+        run: node tests/release-policy.mjs
+
+      - name: Exact-source JavaScript and save compatibility
         run: |
-          node tests/release-policy.mjs
-          node scripts/release-gate.mjs
+          set -euo pipefail
+          find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
+          for test in character career-goals disasters save-safety large-saves; do node "tests/$test.mjs"; done
 
       - name: Validate release credentials are configured
         env:
@@ -198,8 +205,16 @@ jobs:
         with:
           name: release-ui-scroll-audit
           path: qa-artifacts/
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 7
+
+      - name: Verify exact merged PR and owner authorization or independent review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: |
+          node tests/release-policy.mjs
+          node scripts/release-gate.mjs
 
       - name: Reject stale source before staging
         env:
