@@ -1,5 +1,36 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),http=require('node:http');
 const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
+// Real browser geometry and hit testing, not only screenshot dimensions.
+async function auditOverview(p,name,dir){
+ fs.mkdirSync(dir,{recursive:true});
+ const toggle=p.locator('#site-figures-toggle'),panel=p.locator('#site-figures-panel');
+ const open=async()=>{await p.evaluate(()=>scrollTo(0,0));await toggle.click();assert.equal(await toggle.getAttribute('aria-expanded'),'true');assert(await panel.isVisible());};
+ const check=async()=>{
+  const geometry=await p.evaluate(()=>{
+   const r=id=>document.querySelector(id).getBoundingClientRect();
+   const panel=r('#site-figures-panel'),tabs=r('.main-tabs'),header=r('.site-context'),nav=r('#journey-nav');
+   return {left:panel.left,right:panel.right,width:innerWidth,bottom:panel.bottom,tabs:tabs.top,header:header.bottom,nav:nav.top,position:getComputedStyle(document.querySelector('#site-figures-panel')).position,overflow:document.documentElement.scrollWidth>innerWidth+1};
+  });
+  assert(geometry.position==='static'&&geometry.left>=-1&&geometry.right<=geometry.width+1&&geometry.bottom<=geometry.header+1&&geometry.bottom<=geometry.tabs+1&&geometry.bottom<=geometry.nav+1&&!geometry.overflow,name+' overview must stay within normal flow '+JSON.stringify(geometry));
+  for(const sel of ['#journey-select','#character-quick .character-quick-button']){
+   const loc=p.locator(sel);await loc.scrollIntoViewIfNeeded();
+   const hit=await loc.evaluate(e=>{const r=e.getBoundingClientRect();return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));});
+   assert(hit,name+' overview must not cover '+sel);
+  }
+ };
+ const initialTheme=await p.locator('html').getAttribute('data-theme');
+ for(let i=0;i<2;i++){
+  await open();await check();
+  await p.evaluate(()=>scrollTo(0,0));await p.screenshot({path:dir+'/overview-'+i+'-open.png',animations:'disabled'});
+  await toggle.click();assert(await panel.isHidden());assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+  await p.evaluate(()=>scrollTo(0,0));await p.locator('#theme').click();
+ }
+ assert.equal(await p.locator('html').getAttribute('data-theme'),initialTheme);
+ await open();await toggle.focus();await p.keyboard.press('Escape');assert(await panel.isHidden());
+ await open();await p.locator('#journey-select').selectOption('money');assert(await panel.isHidden());assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+ await p.locator('#journey-select').selectOption('hall');
+ await p.evaluate(()=>scrollTo(0,0));
+}
 (async()=>{
  const {bundleWorkshop}=await import('../scripts/bundle-workshop.mjs');const html=bundleWorkshop(fs.readFileSync('game/index.html','utf8'),'game/werkstatt');
  const server=http.createServer((req,res)=>{res.setHeader('content-type','text/html; charset=utf-8');res.end(html)});
@@ -14,6 +45,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const ctx=await b.newContext(opts),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const tap=async(sel)=>p.locator(sel).first().tap();
  await p.goto(url);await tap('[data-act=new]');await p.locator('#new-form input').fill('Mobile QA');await tap('#new-form button');await tap('[data-act=rent-first][data-key=hafen]');
+ await auditOverview(p,name,'qa-artifacts/'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'));
  const quick=p.locator('#character-quick .character-quick-button');assert(await quick.isVisible());assert.match(await quick.innerText(),/Charakter wählen/);await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.locator('.character-panel').isVisible());await tap('#mobile-nav [data-key=hall]');
  const nav=p.locator('#mobile-nav');assert(await nav.isVisible(),name+' dock visible');const rect=await nav.boundingBox(),v=p.viewportSize();assert(rect.y+rect.height<=v.height+1);assert(rect.width<=v.width+1);
  for(const button of await nav.locator('button').all()){const r=await button.boundingBox();assert(r.width>=44&&r.height>=44,name+' dock touch target');}
@@ -92,6 +124,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const desktop=await chromium.launch();try{
   const p=await desktop.newPage(opts),errors=[];p.on('pageerror',e=>errors.push(e.message));
   await p.goto(url);await p.locator('[data-act=new]').click();await p.locator('#new-form input').fill('Desktop QA');await p.locator('#new-form button').click();await p.locator('[data-act=rent-first][data-key=hafen]').click();
+  await auditOverview(p,profile,'qa-artifacts/'+profile);
   const chip=p.locator('#character-quick .character-quick-button');assert(await chip.isVisible());await chip.click();assert.equal(await p.evaluate(()=>pane),'career');
   const dir='qa-artifacts/'+profile;fs.mkdirSync(dir,{recursive:true});
   for(const key of ['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money']){
