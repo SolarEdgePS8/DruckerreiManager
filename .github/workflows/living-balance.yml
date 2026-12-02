@@ -16,7 +16,15 @@ jobs:
         include:
           - {days: 30, seed: 13}
           - {days: 90, seed: 13}
-          - {days: 365, seed: 13}
+          - {days: 365, seed: 13, mode: normal, policy: deadline}
+          - {days: 365, seed: 13, mode: normal, policy: value}
+          - {days: 365, seed: 13, mode: normal, policy: short}
+          - {days: 365, seed: 13, mode: hard, policy: deadline}
+          - {days: 365, seed: 13, mode: hard, policy: value}
+          - {days: 365, seed: 13, mode: hard, policy: short}
+          - {days: 365, seed: 13, mode: hardcore, policy: deadline}
+          - {days: 365, seed: 13, mode: hardcore, policy: value}
+          - {days: 365, seed: 13, mode: hardcore, policy: short}
           - {days: 30, seed: 57}
           - {days: 90, seed: 57}
     steps:
@@ -28,4 +36,6 @@ jobs:
           BALANCE_LIVING: '1'
           BALANCE_DAYS: ${{ matrix.days }}
           BALANCE_SEEDS: ${{ matrix.seed }}
+          BALANCE_MODES: ${{ matrix.mode || 'normal,hard,hardcore' }}
+          BALANCE_POLICIES: ${{ matrix.policy || 'deadline,value,short' }}
         run: node tests/native-strategy-balance.mjs
