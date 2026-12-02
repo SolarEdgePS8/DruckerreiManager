@@ -83,6 +83,13 @@ jobs:
           set -euo pipefail
           find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
 
+      - name: Checkout known-good native reference (read only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 52a045bae0741066cc3cd60f522a41c8034638ce
+          path: .qa-baseline
+          persist-credentials: false
+
       - name: Run complete registered deterministic suite
         run: node scripts/run-tests.mjs --run
 

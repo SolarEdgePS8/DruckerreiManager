@@ -19,6 +19,7 @@ export const REGISTRY=Object.freeze({
   "modes.mjs",
   "operations-depth.mjs",
   "progression.mjs",
+  "reference-state.mjs",
   "registry.mjs",
   "release-policy.mjs",
   "save-safety.mjs",
@@ -28,7 +29,7 @@ export const REGISTRY=Object.freeze({
   "world-regression.mjs"
 ]),
  matrix:Object.freeze(["native-strategy-balance.mjs"]),
- helpers:Object.freeze(["native-harness.mjs"])
+ helpers:Object.freeze(["native-harness.mjs","strategy-scenario.mjs"])
 });
 export function validateRegistry(files,registry=REGISTRY){
  const names=Object.values(registry).flat();
