@@ -11,7 +11,7 @@ concurrency:
 jobs:
   checks:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -20,13 +20,17 @@ jobs:
         run: |
           set -euo pipefail
           find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
-      - name: Validate release gate rejection and approval rules
-        run: node tests/release-policy.mjs
-      - name: Run deterministic gameplay and save regressions
-        run: |
-          set -euo pipefail
-          for test in smoke tycoon ceo modes progression cloud-client; do node "tests/$test.mjs"; done
+      - name: Checkout known-good native reference (read only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 52a045bae0741066cc3cd60f522a41c8034638ce
+          path: .qa-baseline
+          persist-credentials: false
+
+      - name: Run complete registered deterministic suite
+        run: node scripts/run-tests.mjs --run
       - name: Build canonical standalone HTML without release secrets
         run: |
-          node scripts/configure-cloud.mjs game/index.html
-          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const s=fs.readFileSync("game/index.html","utf8");assert(s.includes("<style>"));assert(s.includes("data:image/jpeg;base64,"));assert(!/<script[^>]+src="(?:werkstatt\/)?(?:src|vendor)\//.test(s));assert(!/<link[^>]+href="(?:werkstatt\/)?werkstatt\.css"/.test(s));'
+          node scripts/configure-cloud.mjs
+          git diff --exit-code -- game/index.html game/werkstatt/index.html
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const s=fs.readFileSync("dist/index.html","utf8");assert(s.includes("<style>"));assert(s.includes("data:image/jpeg;base64,"));assert(!/<script[^>]+src="(?:werkstatt\/)?(?:src|vendor)\//.test(s));assert(!/<link[^>]+href="(?:werkstatt\/)?werkstatt\.css"/.test(s));'

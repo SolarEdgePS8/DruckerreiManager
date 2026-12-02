@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "sourceCommit": "52a045bae0741066cc3cd60f522a41c8034638ce",
+  "publicCommit": "10e6633e006558392a82e2b7ed92fc373e1eef7e",
+  "publishRun": 46944805911,
+  "scenarios": [
+    {
+      "horizon": 1,
+      "seed": 57,
+      "mode": "hardcore",
+      "policy": "short",
+      "living": false,
+      "requirePaid": false
+    },
+    {
+      "horizon": 30,
+      "seed": 57,
+      "mode": "hard",
+      "policy": "value",
+      "living": true
+    },
+    {
+      "horizon": 365,
+      "seed": 13,
+      "mode": "normal",
+      "policy": "value",
+      "living": true
+    }
+  ]
+}
