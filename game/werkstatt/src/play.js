@@ -131,7 +131,7 @@ function applyRequestedSaveReset() {
     saveMessage='Der Browser hat das Zurücksetzen der Spielstände blockiert.';
   }
 }
-applyRequestedSaveReset();
+// Never reset existing saves automatically, including across releases.
 function deleteSaveSlot(key) {
   try {
     if(key==='all')clearGameSaves();
@@ -160,7 +160,7 @@ function storeSlot(id,label,idle=false) {
   }
 }
 function autosave(idle=speed>0) {
-  return g ? Career.checkpoint() : false; }
+  if(!g)return false;const ok=Career.checkpoint();saveMessage=Career.storageStatus();if(!el('play-view').hidden)el('save-status').textContent=saveMessage;if(!ok)speed=0;return ok; }
 function nextShiftAfterClose(game,t) {
   const shifts=new Set(game.sites.filter(site=>site.active).flatMap(site=>site.people.map(person=>person.shift??'legacy')));
   if(shifts.size>1||shifts.has('legacy'))return null;

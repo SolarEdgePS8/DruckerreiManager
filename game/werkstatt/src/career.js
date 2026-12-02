@@ -416,17 +416,53 @@ function normalizeSim(raw){const d=simDefaults();d.mgmt=normalizeManagement(raw.
 const profileKey=id=>id==="guest"?LEGACY_KEY:LEGACY_KEY+"-user-"+encodeURIComponent(id);
 const validName=name=>typeof name==="string"&&/^[\p{L}\p{N} _.-]{2,24}$/u.test(name)&&name===name.trim()&&!["guest","gast"].includes(name.toLowerCase());
 function readProfiles(){try{const raw=JSON.parse(localStorage.getItem(PROFILES_KEY));return Array.isArray(raw)?raw.filter(p=>p&&validName(p.name)&&typeof p.id==="string"&&p.id===p.name.toLocaleLowerCase("en-US")).slice(0,50):[]}catch(e){return []}}
+let storageOk=true,storageBlocked=false,lastStored=null,storageProblem="";
 profiles=readProfiles();
-try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);const raw=JSON.parse(localStorage.getItem(KEY));if(raw)s=normalize(raw)}catch(e){try{const old=localStorage.getItem(KEY);if(old)localStorage.setItem(KEY+"-recovery",old)}catch{}}
+try{const id=localStorage.getItem(ACTIVE_KEY);if(profiles.some(p=>p.id===id))profile=id;KEY=profileKey(profile);lastStored=localStorage.getItem(KEY);if(lastStored!==null)s=normalize(JSON.parse(lastStored))}catch(e){storageBlocked=true;storageOk=false;storageProblem="invalid";}
 function profileName(){return profile==="guest"?tr("Gast","Guest"):(profiles.find(p=>p.id===profile)?.name||profile)}
 function profileMessage(de,en){$("profilestatus").textContent=tr(de,en)}
-function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;let next;try{if(g)checkpoint();const raw=localStorage.getItem(profileKey(id));next=raw?normalize(JSON.parse(raw)):initial();if(!raw)next.lang=lang;save();if(!storageOk)throw Error("save failed");localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profil konnte nicht geladen werden.","Profile could not be loaded.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
+function selectProfile(id){speed=0;if(id!=="guest"&&!profiles.some(p=>p.id===id))return false;if(id===profile)return true;let next,raw;try{if(g&&!checkpoint())throw Error("save failed");if(!g&&!storageBlocked&&!save())throw Error("save failed");raw=localStorage.getItem(profileKey(id));next=raw===null?initial():normalize(JSON.parse(raw));if(raw===null)next.lang=lang;localStorage.setItem(ACTIVE_KEY,id)}catch(e){profileMessage("Profilwechsel abgebrochen. Bestehende Spielstände bleiben erhalten.","Profile switch cancelled. Existing saves were preserved.");return false}stopCloudAuto();profile=id;KEY=profileKey(id);lastStored=raw;storageBlocked=false;storageOk=true;storageProblem="";s=next;lang=s.lang;selected=0;restore();profileMessage("Profil geladen: "+profileName(),"Profile loaded: "+profileName());return true}
 function createProfile(name){name=String(name).trim().normalize("NFC");if(!validName(name)){profileMessage("2–24 Zeichen: Buchstaben, Zahlen, Leerzeichen, . _ -","2–24 characters: letters, numbers, spaces, . _ -");return false}const id=name.toLocaleLowerCase("en-US");if(profiles.some(p=>p.id===id)||profiles.length>=50){profileMessage("Name bereits vorhanden oder Profillimit erreicht.","Name already exists or profile limit reached.");return false}const next=[...profiles,{id,name}];try{localStorage.setItem(PROFILES_KEY,JSON.stringify(next));profiles=next}catch(e){profileMessage("Profil konnte nicht gespeichert werden.","Profile could not be saved.");return false}return selectProfile(id)}
 function renderProfiles(){const el=$("profileselect");const options=[{id:"guest",name:tr("Gast","Guest")},...profiles].map(p=>{const o=document.createElement("option");o.value=p.id;o.textContent=p.name;return o});el.replaceChildren(...options);el.value=profile;$("activeprofile").textContent=tr("Aktives Profil: ","Active profile: ")+profileName();$("navsaves").textContent=tr("Profil: ","Profile: ")+profileName();const chip=$("profile-context");if(chip){chip.textContent=profileName();chip.setAttribute?.("aria-label",tr("Spielerprofil wechseln","Switch player profile"))}}
 
 lang=s.lang;
-let storageOk=true;
-function save(){try{s.lang=lang;localStorage.setItem(KEY,SaveCodec.stringify(s));storageOk=true}catch(e){storageOk=false}scheduleCloud()}
+// The previously observed primary value is the write precondition. Never overwrite an
+// unrecognised value or a damaged save during automatic checkpoints.
+function persist(next,backup=false){
+ const packed=SaveCodec.stringify(next),current=localStorage.getItem(KEY);
+ if(current!==lastStored){const e=Error("Local save changed in another tab");e.localConflict=true;throw e}
+ if(current!==packed){
+  if(backup&&current!==null){localStorage.setItem(KEY+":previous",current)}
+  localStorage.setItem(KEY,packed);
+ }
+ lastStored=packed;storageBlocked=false;storageOk=true;storageProblem="";return true;
+}
+function storageStatus(){return storageOk?tr("Spielstand lokal gespeichert.","Game saved locally."):storageProblem==="invalid"?tr("Beschädigter Spielstand geschützt. Sicherung laden oder exportieren.","Damaged save protected. Restore a backup or export it."):storageProblem==="conflict"?tr("Speicherkonflikt: anderer Tab. Exportiere deinen Stand und lade neu.","Save conflict: another tab. Export your game and reload."):tr("Speichern fehlgeschlagen: Speicher voll oder gesperrt. Bitte exportieren.","Save failed: storage full or blocked. Please export.")}
+function save(){try{if(storageBlocked)throw Error("Protected save");s.lang=lang;persist(s);scheduleCloud();return true}catch(e){storageOk=false;if(e.localConflict)storageProblem="conflict";else if(!storageBlocked)storageProblem="write";return false}}
+function replaceState(next){
+ speed=0;
+ if(g&&!checkpoint())throw Error("Current progress could not be saved");
+ // Commit the new primary only after the old primary has been backed up.
+ persist(next,true);stopCloudAuto();s=next;lang=s.lang;selected=0;restore();
+}
+function decodeImport(raw,slotId){
+ raw=SaveCodec.unpack(raw);
+ if(raw?.version===1&&Array.isArray(raw.slots)){
+  const slots=raw.slots.filter(x=>x?.game?.version===2);
+  const slot=slotId===undefined?(slots.length===1?slots[0]:null):slots.find(x=>x.id===slotId);
+  if(!slot)throw Error("Select an original ZIP slot");
+  raw=slot.game;
+ }else if(raw?.game?.version===2)raw=raw.game;
+ if(raw?.version===1&&Array.isArray(raw.workers)&&Number.isFinite(raw.cash))raw=migrateLegacy(raw);
+ if(raw?.version!==2)return normalize(raw);
+ const w=JSON.parse(JSON.stringify(raw));
+ if(!Array.isArray(w.sites))throw Error("Invalid original workshop");
+ w.shop??={next:1,selected:{},onboarding:true,templates:{}};
+ for(const site of w.sites){site.shop??={jobs:[],stock:{},completed:0,reputation:100,workAuto:false,heat:0,autoRepair:true}}
+ validateWorkshop(w);
+ const t=workshopTotals(w),day=sameDay(w.t),xp=t.orderXP;
+ return normalize({...initial(),workshop:w,day,dayOffset:0,cash:w.cash,debt:w.debt??0,staff:w.sites.reduce((v,site)=>v+site.people.length,0),done:t.done,onTime:t.onTime,revenue:t.earned,costs:t.spent,xp,xpSources:{orders:xp,studio:0,management:0,projects:0,legacy:0},mgmt:managementDefaults("normal",day,t.done,t.earned,t.spent),hour:Math.floor((w.t/30+8)%24),lang});
+}
 // CLOUD CLIENT START
 class CloudClient {
  constructor(config,request=(url,options)=>fetch(url,options)){if(!config||!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(config.url)||!/^sb_publishable_[A-Za-z0-9_-]+$/.test(config.key))throw Error("Cloud not configured");this.config=config;this.request=request;this.session=null}
@@ -453,7 +489,7 @@ async function inviteSubmit(){if(!inviteMode||cloudBusy||!$("recoveryconfirmed")
 function stopCloudAuto(){cloudAuto=false;cloudBound=null;cloudLast="";if(cloudTimer!==null&&typeof clearTimeout==="function")clearTimeout(cloudTimer);cloudTimer=null}
 function cloudError(e){if(e.saveSize){stopCloudAuto();cloudStatus("Cloud-Speicherlimit erreicht. Bitte Spielstand als Datei exportieren. Lokaler Stand bleibt erhalten.","Cloud save size limit reached. Export a save file. Your local save is unchanged.")}else if(e.conflict){stopCloudAuto();cloudRevision=null;cloudStatus("Konflikt: Ein anderes Gerät hat gespeichert. Erneut anmelden und Cloud-Stand laden. Lokaler Stand bleibt erhalten.","Conflict: Another device saved. Sign in again and load the cloud save. Your local save is unchanged.")}else{stopCloudAuto();cloudStatus("Cloud-Verbindung oder Anmeldung fehlgeschlagen. Lokaler Stand bleibt erhalten.","Cloud connection or sign-in failed. Your local save is unchanged.")}}
 async function cloudAuth(register){if(!cloud||cloudBusy||register&&cloud.config.registrationEnabled!==true)return;const email=$("cloudemail").value.trim(),password=$("cloudpassword").value,name=$("cloudname").value.trim().normalize("NFC");if(!email||!password||(register&&(!validName(name)||password.length<12))){cloudStatus("E-Mail und Passwort erforderlich; bei Registrierung gültiger Spielername und mindestens 12 Zeichen Passwort.","Email and password required; registration needs a valid player name and at least 12 password characters.");return}cloudBusy=true;stopCloudAuto();cloudRevision=null;cloudUI();try{if(register){const active=await cloud.signup(email,password,name);if(!active){cloudStatus("Prüfe deine E-Mail zur Bestätigung und melde dich danach an.","Check your email to confirm, then sign in.");return}}else await cloud.login(email,password);const remote=await cloud.read();cloudRevision=remote?.revision||0;cloudStatus("Angemeldet. Cloud-Stand laden oder lokalen Spielstand bewusst hochladen.","Signed in. Load the cloud save or explicitly upload the local save.")}catch(e){cloudError(e)}finally{$("cloudpassword").value="";cloudBusy=false;cloudUI()}}
-async function cloudPull(){if(!cloud?.session||cloudBusy)return;if(!confirm(tr("Cloud-Stand in dieses lokale Profil laden? Lokaler Stand wird ersetzt.","Load cloud save into this local profile? The local save will be replaced.")))return;cloudBusy=true;const key=KEY,localBefore=JSON.stringify(s);stopCloudAuto();cloudUI();try{const remote=await cloud.read();cloudRevision=remote?.revision||0;if(!remote){cloudStatus("Noch kein Cloud-Spielstand vorhanden.","No cloud save exists yet.");return}const next=normalize(remote.state);if(key!==KEY||JSON.stringify(s)!==localBefore)throw Error("Local state changed during load");s=next;lang=s.lang;selected=0;cloudBound=KEY;cloudLast=JSON.stringify(s);restore();cloudStatus("Cloud-Spielstand geladen.","Cloud save loaded.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI()}}
+async function cloudPull(){if(!cloud?.session||cloudBusy)return;if(!confirm(tr("Cloud-Stand in dieses lokale Profil laden? Lokaler Stand wird ersetzt.","Load cloud save into this local profile? The local save will be replaced.")))return;cloudBusy=true;const key=KEY,localBefore=JSON.stringify(s);stopCloudAuto();cloudUI();try{const remote=await cloud.read();cloudRevision=remote?.revision||0;if(!remote){cloudStatus("Noch kein Cloud-Spielstand vorhanden.","No cloud save exists yet.");return}const next=normalize(remote.state);if(key!==KEY||JSON.stringify(s)!==localBefore)throw Error("Local state changed during load");replaceState(next);cloudBound=KEY;cloudLast=JSON.stringify(s);cloudUI();cloudStatus("Cloud-Spielstand geladen.","Cloud save loaded.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI()}}
 async function cloudPush(automatic=false){if(!cloud?.session||cloudBusy||cloudRevision===null)return;if(automatic&&(!cloudAuto||cloudBound!==KEY))return;if(!automatic&&cloudBound!==KEY&&cloudRevision>0&&!confirm(tr("Vorhandenen Cloud-Spielstand mit diesem lokalen Profil ersetzen?","Replace the existing cloud save with this local profile?")))return;const key=KEY,state=JSON.stringify(s),expected=cloudRevision;if(automatic&&state===cloudLast)return;cloudBusy=true;cloudUI();try{const row=await cloud.write(JSON.parse(state),expected);cloudRevision=row.revision;if(key===KEY){cloudBound=key;cloudLast=state}cloudStatus("Cloud-Spielstand gespeichert.","Cloud save saved.")}catch(e){cloudError(e)}finally{cloudBusy=false;cloudUI();scheduleCloud()}}
 function scheduleCloud(){if(!cloudAuto||cloudBusy||cloudBound!==KEY||!cloud?.session||JSON.stringify(s)===cloudLast||typeof setTimeout!=="function")return;if(cloudTimer!==null)clearTimeout(cloudTimer);cloudTimer=setTimeout(()=>{cloudTimer=null;cloudPush(true)},1500)}
 async function cloudLogout(){if(cloudBusy)return;stopCloudAuto();cloudRevision=null;cloudBusy=true;cloudUI();try{await cloud?.logout()}finally{cloudBusy=false;cloudStatus("Konto abgemeldet.","Signed out of account.");cloudUI()}}
@@ -466,11 +502,24 @@ function overhead(){return Math.round(managementOverhead()*(450+s.staff*165)*(1-
 function hireprice(){return Math.round(1400*(1-bonus("people",.15)))}
 function status(de,en){$("savestatus").textContent=tr(de,en)}
 function slotKey(){return profile==="guest"?LEGACY_KEY+"-slot":KEY+":slot"}
-function manualSave(){try{collect();s.lang=lang;localStorage.setItem(slotKey(),SaveCodec.stringify(s));save();status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo()}catch(e){status("Speichern fehlgeschlagen.","Save failed.")}}
-function slotInfo(){$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=SaveCodec.unpack(JSON.parse(localStorage.getItem(slotKey())));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
-function loadSlot(){try{const raw=localStorage.getItem(slotKey());if(raw){const next=normalize(JSON.parse(raw));if(confirm(tr("Manuellen Spielstand laden?","Load manual save?"))){speed=0;s=next;lang=s.lang;selected=0;restore();status("Spielstand geladen.","Save loaded.")}}}catch(e){status("Ungültiger Spielstand.","Invalid save.")}}
+function manualSave(){try{if(!checkpoint())throw Error("save failed");localStorage.setItem(slotKey(),SaveCodec.stringify(s));status("Manueller Spielstand gespeichert.","Manual save created.");slotInfo();return true}catch(e){status("Speichern fehlgeschlagen. Bestehende Sicherung bleibt erhalten.","Save failed. Existing backup preserved.");return false}}
+function slotInfo(){try{$("restoreprevious").disabled=!localStorage.getItem(KEY+":previous");$("exportprevious").disabled=!localStorage.getItem(KEY+":previous")&&!storageBlocked}catch(e){$("restoreprevious").disabled=true;$("exportprevious").disabled=true}$("restoreprevious").textContent=tr("Vorherigen Stand wiederherstellen","Restore previous save");$("exportprevious").textContent=tr("Vorherigen Stand exportieren","Export previous save");$("account-day").textContent=tr("Tag ","Day ")+s.day;try{const raw=SaveCodec.unpack(JSON.parse(localStorage.getItem(slotKey())));$("slotstatus").textContent=raw?tr("Manueller Spielstand: Tag ","Manual save: Day ")+raw.day:tr("Kein manueller Spielstand.","No manual save.");$("loadslot").disabled=!raw}catch(e){$("loadslot").disabled=true}}
+function loadSlot(){try{const raw=localStorage.getItem(slotKey());if(raw){const next=normalize(JSON.parse(raw));if(confirm(tr("Manuellen Spielstand laden?","Load manual save?"))){replaceState(next);status("Spielstand geladen.","Save loaded.")}}}catch(e){status("Ungültiger Spielstand.","Invalid save.")}}
 function exportSave(){collect();s.lang=lang;const packed=SaveCodec.pack(s);const data=packed===s?JSON.stringify(s):JSON.stringify(packed);const u=URL.createObjectURL(new Blob([data],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-day-"+s.day+".json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);status("Spielstand exportiert.","Save exported.")}
-async function importSave(file){try{if(!file||file.size>SaveCodec.MAX_FILE)throw Error("Invalid file");const next=normalize(JSON.parse(await file.text()));if(!confirm(tr("Aktuellen Spielstand ersetzen?","Replace current save?")))return false;s=next;lang=s.lang;selected=0;restore();status("Spielstand importiert.","Save imported.");return true}catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}}
+async function importSave(file){const key=KEY;let raw,next;try{
+ if(!file||file.size>SaveCodec.MAX_FILE)throw Error("Invalid file");raw=JSON.parse(await file.text());
+ let slotId;if(raw?.version===1&&Array.isArray(raw.slots)&&raw.slots.length>1){
+  const slots=raw.slots.filter(x=>x?.game?.version===2);const choice=prompt(tr("ZIP-Spielstand auswählen (Nummer):","Choose ZIP save (number):")+"\n"+slots.map((x,i)=>(i+1)+": "+String(x.label??x.id)).join("\n"),"1");
+  if(choice===null)return false;const i=Number(choice)-1;if(!Number.isInteger(i)||!slots[i])throw Error("Invalid slot");slotId=slots[i].id;
+ }
+ next=decodeImport(raw,slotId);
+ }catch(e){status("Ungültige Spielstanddatei.","Invalid save file.");return false}
+ if(KEY!==key){status("Profil geändert. Import abgebrochen.","Profile changed. Import cancelled.");return false}
+ if(!confirm(tr("Aktuellen Spielstand ersetzen? Der bisherige Stand wird separat gesichert.","Replace current save? The previous save will be backed up separately.")))return false;
+ try{replaceState(next);status("Spielstand importiert.","Save imported.");return true}catch(e){status("Import abgebrochen. Bestehender Spielstand geschützt.","Import cancelled. Existing save protected.");return false}
+}
+function restorePrevious(){try{const raw=localStorage.getItem(KEY+":previous");if(raw&&confirm(tr("Vorherigen Stand wiederherstellen? Der aktuelle Stand wird gesichert.","Restore previous save? The current save will be backed up."))){replaceState(normalize(JSON.parse(raw)));status("Vorheriger Stand wiederhergestellt.","Previous save restored.")}}catch(e){status("Wiederherstellung fehlgeschlagen. Bestehender Stand geschützt.","Restore failed. Existing save protected.")}}
+function exportPrevious(){try{const raw=localStorage.getItem(KEY+":previous")??(storageBlocked?lastStored:null);if(raw===null)return;const u=URL.createObjectURL(new Blob([raw],{type:"application/json"})),a=document.createElement("a");a.href=u;a.download="druckereimanager-"+profile+"-recovery.json";a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}catch(e){status("Export fehlgeschlagen.","Export failed.")}}
 function spend(n){if(s.mgmt.fired||s.cash<n){note("Nicht genügend Kapital.","Insufficient funds.");return false}s.cash-=n;s.costs+=n;s.dayCosts+=n;return true}
 function businessAction(action){if(s.mgmt.fired)return false;if(s.cash<0&&action!=="loan")return false;
  if(action==="loan"&&s.debt<=40000){s.debt+=10000;s.cash+=10000;note("Kredit aufgenommen: 10.000 €","Loan taken: €10,000")}
@@ -511,7 +560,7 @@ function validateWorkshop(w){
  !Array.isArray(w.sites)||w.sites.length>3||!w.sites.every(site=>["hafen","mitte","west"].includes(site.id)&&Array.isArray(site.people)&&Array.isArray(site.presses)&&Array.isArray(site.shop?.jobs))||
  !Object.values(w.total).every(Number.isFinite)||!validInt(w.careerDividend??0,0,1e12))throw Error("Invalid workshop");
 }
-$("manualsave").onclick=manualSave;$("loadslot").onclick=loadSlot;$("exportsave").onclick=exportSave;$("importsave").onclick=()=>$("savefile").click();$("savefile").onchange=async()=>{await importSave($("savefile").files[0]);$("savefile").value=""};
+$("restoreprevious").onclick=restorePrevious;$("exportprevious").onclick=exportPrevious;$("manualsave").onclick=manualSave;$("loadslot").onclick=loadSlot;$("exportsave").onclick=exportSave;$("importsave").onclick=()=>$("savefile").click();$("savefile").onchange=async()=>{await importSave($("savefile").files[0]);$("savefile").value=""};
 $("cloudregister").onclick=()=>cloud?.config.inviteAccounts===true?inviteStart("register"):cloudAuth(true);$("cloudrecover").onclick=()=>inviteStart("recover");$("invitecancel").onclick=inviteCancel;$("invitesubmit").onclick=inviteSubmit;$("recoveryconfirmed").onchange=cloudUI;$("cloudlogin").onclick=()=>cloudAuth(false);$("cloudload").onclick=cloudPull;$("cloudsave").onclick=()=>cloudPush(false);$("cloudlogout").onclick=cloudLogout;$("cloudauto").onchange=()=>{cloudAuto=$("cloudauto").checked&&cloudBound===KEY;scheduleCloud();cloudUI()};$("profileform").onsubmit=e=>{e.preventDefault();if(createProfile($("username").value))$("username").value=""};$("switchprofile").onclick=()=>selectProfile($("profileselect").value);
 let previous=null;
 function totals(w){
@@ -597,6 +646,7 @@ function restore(){
  renderProfiles();cloudUI();slotInfo();save();if(globalThis.GameI18n)globalThis.GameI18n.set(lang);
 }
 function resume(){
+ if(storageBlocked){accounts();status(storageStatus(),storageStatus());return true;}
  if(s.workshop){start(s.workshop);return true;}
  if(!s.unified){
   const company=newFounding(profileName(),makeWorldSeed());company.openingCapital=s.cash;
@@ -614,28 +664,27 @@ function decide(group,key){
  g.debt=s.debt;previous=totals(g);checkpoint();
 }
 function accounts(){
- const slots=saves();$('zip-slots').hidden=!slots.length;
- $('zip-select').replaceChildren(...slots.map(slot=>new Option(slot.label,slot.id)));
- speed=0;$('account-language').value=lang;checkpoint();renderProfiles();cloudUI();slotInfo();$('accounts').showModal();}
+ const slots=saves(),legacy=oldSave();$('zip-slots').hidden=!slots.length&&!legacy;
+ $('zip-select').replaceChildren(...slots.map(slot=>new Option(slot.label,slot.id)),...(legacy?[new Option("Druckschicht v1","__legacy_v1__")]:[]));
+ speed=0;$('account-language').value=lang;checkpoint();renderProfiles();cloudUI();slotInfo();if(!storageOk)status(storageStatus(),storageStatus());$('accounts').showModal();}
 $('zip-load').onclick=()=>{
- const slot=saves().find(x=>x.id===$('zip-select').value);
- if(!slot||!confirm('Gesicherten ZIP-Spielstand in dieses Profil übernehmen?'))return;
- ensureShop(slot.game);validateWorkshop(slot.game);manualSave();stopCloudAuto();
- s=initial();s.workshop=slot.game;s.lang=lang;restore();$('accounts').close();start(slot.game);
+ const id=$('zip-select').value,slot=saves().find(x=>x.id===id),raw=id==="__legacy_v1__"?oldSave():slot?.game;
+ if(!raw||!confirm(tr("Gesicherten ZIP-Spielstand übernehmen? Der aktuelle Stand wird gesichert.","Import original ZIP save? The current save will be backed up.")))return;
+ try{replaceState(decodeImport(raw));status("ZIP-Spielstand übernommen.","ZIP save imported.");$('accounts').close();resume()}catch(e){status("Übernahme fehlgeschlagen. Bestehender Spielstand geschützt.","Import failed. Existing save protected.")}
 };
 function changeLanguage(){lang=$('account-language').value==='en'?'en':'de';document.documentElement.lang=lang;globalThis.GameI18n?.set(lang);save();cloudUI();renderProfiles();slotInfo();if(typeof render==='function')render(true);globalThis.GameI18n?.refresh();}
 $('account-language').onchange=changeLanguage;
 $('account-language').oninput=changeLanguage;
 $('new-career').onclick=()=>{
  if(!confirm(tr('Aktuelle Firma in diesem Profil ersetzen?','Replace the current company in this profile?')))return;
- manualSave();stopCloudAuto();s=initial();s.lang=lang;restore();$('accounts').close();
+ try{const next=initial();next.lang=lang;replaceState(next);$('accounts').close()}catch(e){status("Neustart abgebrochen. Spielstand geschützt.","Restart cancelled. Save protected.")}
 };
 $('navsaves').onclick=accounts;$('account-close').onclick=()=>$('accounts').close();
-$('logout').onclick=()=>{checkpoint();location.replace(location.pathname+'?logout='+Date.now()+'#staticrypt_logout')};
+$('logout').onclick=()=>{if(!checkpoint()){status(storageStatus(),storageStatus());return}location.replace(location.pathname+'?logout='+Date.now()+'#staticrypt_logout')};
 for(const [id,label] of Object.entries({savetitle:'',profiletitle:'Spielerprofile',profileintro:'Jedes Profil führt seine eigene Firma.',usernamelabel:'Profilname',existinglabel:'Vorhandenes Profil',switchprofile:'Wechseln',createprofile:'Profil anlegen',saveintro:'Lokaler Sicherungsstand',manualsave:'Sicherung anlegen',loadslot:'Sicherung laden',exportsave:'Datei exportieren',importsave:'Datei importieren'}))$(id).textContent=label;
 document.querySelector('[data-act=new]').textContent=s.workshop||!s.unified?'Firma fortsetzen':'Neues Spiel starten';
  renderProfiles();if(globalThis.GameI18n)globalThis.GameI18n.set(lang);
-return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
+return {bind,checkpoint,resume,accounts,decide,decodeImport,storageStatus,dayPassed:collect,
  brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
