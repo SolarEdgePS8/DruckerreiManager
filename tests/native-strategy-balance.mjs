@@ -13,6 +13,7 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
  const site=g.sites[0];site.shop.staffProduction=true;site.shop.autoSales=false;site.shop.idleRoute='partner';
  assert(setDispatchPolicy(site,'${policy}'));
  const initial=g.cash;
+ const living=${process.env.BALANCE_LIVING==='1'};if(living)assert(livingAction(g,site,'enable'));
  const limit=overdraftLimit(g);assert(interest(g,-1e9)===interest(g,-limit));assert(interest({...g,debt:10000},0)<.16);
  for(const role of ['supervisor','prepress']){const p=hire(g,site,candidates(g)[0].id);assert(p);p.role=role;p.shift='early';}
  Career.checkpoint();
@@ -38,6 +39,7 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
    if(sameDay(g.t)!==day){
      day=sameDay(g.t);Career.checkpoint();const s=SaveCodec.unpack(readSave()),m=s.mgmt;
      const choose=(group,k)=>Career.decide(group,k);
+     if(living&&g.cash>7000&&day%7===0){const options=livingActions(g,site);const action=['security','contract','pv','research','cert'].find(k=>options.some(a=>a.key===k&&a.enabled));if(action)livingAction(g,site,action);}
      if(g.cash>1600&&m.crisis>=0)choose('ceo','resolvecrisis');
      if(g.cash>1400&&m.fatigue>55)choose('ceo','restday');
      if(g.cash>2000&&m.trust<45)choose('ceo','negotiate');
@@ -56,7 +58,8 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
  assert(Math.abs(g.cash-Object.values(g.total).reduce((a,b)=>a+b,0))<.021,'cash reconciles to ledger');
  assert.equal(Object.values(s.xpSources).reduce((a,b)=>a+b,0),s.xp);
  assert.equal(s.done,paid.length);
- const summary={mode:'${mode}',policy:'${policy}',seed:${seed},days:Math.round(g.t/(24*HOUR)*100)/100,stopped,initial,cash:g.cash,minimum,paid:paid.length,onTime:paid.filter(j=>j.delivered<=j.due).length,xp:s.xp,level:Career.progress().level,ranks:Career.progress().ranks,profit:operatingResult(g),fatigue:s.mgmt.fatigue,trust:s.mgmt.trust,auditPass:s.mgmt.auditPass,auditFail:s.mgmt.auditFail,sla:sla.length,slaMet:sla.filter(j=>j.serviceResult.success).length,daily};
+ if(living)assert(livingValidate(g.living));
+ const summary={living,medals:g.living?.medals??0,mode:'${mode}',policy:'${policy}',seed:${seed},days:Math.round(g.t/(24*HOUR)*100)/100,stopped,initial,cash:g.cash,minimum,paid:paid.length,onTime:paid.filter(j=>j.delivered<=j.due).length,xp:s.xp,level:Career.progress().level,ranks:Career.progress().ranks,profit:operatingResult(g),fatigue:s.mgmt.fatigue,trust:s.mgmt.trust,auditPass:s.mgmt.auditPass,auditFail:s.mgmt.auditFail,sla:sla.length,slaMet:sla.filter(j=>j.serviceResult.success).length,daily};
  JSON.stringify({summary,state:s})
  `));
  assert(raw.summary.paid>0,'strategy must complete actual orders');

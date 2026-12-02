@@ -1,0 +1,26 @@
+name: Living Industry economic simulation
+on:
+  pull_request:
+    branches: [main]
+    paths: ['game/**', 'tests/native-strategy-balance.mjs', '.github/workflows/living-balance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  balance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [30, 90, 365]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Native gameplay with Living Industry enabled
+        env:
+          BALANCE_LIVING: '1'
+          BALANCE_DAYS: ${{ matrix.days }}
+          BALANCE_SEEDS: '13'
+        run: node tests/native-strategy-balance.mjs
