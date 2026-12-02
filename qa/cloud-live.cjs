@@ -33,9 +33,22 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
  await open(page);await layout(page);
  if(name==="Desktop"){await page.locator("#cloudemail").fill(fixtures[0].email);await page.locator("#cloudpassword").fill("intentionally-wrong-qa-password");await page.locator("#cloudlogin").click();await status(page,"fehlgeschlagen");console.log("PASS live wrong password rejected")}
  await signIn(page,fixtures[0]);await layout(page);
+ assert(await page.locator("#savenow").isVisible());assert.match(await page.locator("#savenow").innerText(),/Jetzt speichern/);
  let rev=await revision(page);assert.ok(Number.isInteger(rev));
  if(rev>0)page.once("dialog",d=>d.accept());await page.locator("#cloudsave").click();await status(page,"gespeichert");assert.equal(await revision(page),rev+1);rev++;
  await page.locator("#cloudauto").check();await nextWorkshopDay(page);await page.waitForFunction(n=>Number(document.querySelector("#cloudrev").textContent.match(/\d+/)?.[0])===n,rev+1,{timeout:20000});rev++;
+ await page.locator("#navsaves").click();
+ const expected=await page.evaluate(()=>SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1'))));
+ // Two completely independent browser processes, empty storage, no shared cache.
+ for(let trial=0;trial<2;trial++){const clean=await engine.launch({headless:true});try{
+   const fresh=await clean.newContext(opts),p3=await fresh.newPage();await open(p3);
+   assert.equal(await p3.evaluate(()=>!!SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1')))?.workshop),false);
+   await signIn(p3,fixtures[0]);p3.once("dialog",d=>d.accept());await p3.locator("#cloudload").click();await status(p3,"geladen");
+   const restored=await p3.evaluate(()=>SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1'))));
+   assert.deepEqual(restored.workshop,expected.workshop);assert.equal(restored.xp,expected.xp);assert.deepEqual(restored.skillRanks,expected.skillRanks);assert.deepEqual(restored.trophies,expected.trophies);
+   await p3.locator("#cloudlogout").click();await fresh.close();console.log("PASS "+name+" fresh process "+(trial+1)+": exact workshop and progression from real cloud, empty local storage");
+ }finally{await clean.close()}}
+ await page.locator("#account-close").click();
  const second=await browser.newContext(opts),p2=await second.newPage();await open(p2);await signIn(p2,fixtures[0]);p2.once("dialog",d=>d.accept());await p2.locator("#cloudload").click();await status(p2,"geladen");assert.match(await p2.locator("#account-day").innerText(),/Tag 2/);
  await nextWorkshopDay(p2);await p2.locator("#navsaves").click();await p2.locator("#cloudsave").click();await status(p2,"gespeichert");assert.equal(await revision(p2),rev+1);
  await nextWorkshopDay(page);await status(page,"Konflikt");await page.locator("#navsaves").click();assert.equal(await page.locator("#cloudauto").isChecked(),false);
