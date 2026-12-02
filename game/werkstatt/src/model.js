@@ -410,9 +410,10 @@ function drawCredit(g,request=150) {
   book(g,'loan',amount);
   return amount;
 }
-const available = (g,person)=>person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
+const available = (g,person)=>person.training?.until>g.t||person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
 const activeHabit = (g, person) => person.end > g.t ? HABITS[person.habit] : null;
 function personalControlBlock(g,person) {
+  if(person.training?.until>g.t)return 'In Schulung';
   const habit=activeHabit(g,person);
   if(habit)return person.flagged?habit[0]:'Kurz nicht steuerbar';
   if(person.social?.disruption&&person.social.until>g.t)return 'Bei einem Streich dabei';
@@ -460,6 +461,24 @@ function crewRates(g,site,freeOnly=false,applyCareer=false) {
   return rates;
 }
 
+const STAFF_TRAITS=['precise','quick','social','analytical'];
+function staffTrait(person){return STAFF_TRAITS[Math.abs(Number(person.seed??person.id)||0)%STAFF_TRAITS.length]}
+function trainingQuote(person,role){
+ if(!ROLE_KEYS.includes(role))return null;
+ const skill=person.memory?.skills?.[role]??0;if(skill>=40)return null;
+ const affinity={precise:['quality','prepress'],quick:['print','finish'],social:['sales','supervisor'],analytical:['maintenance','buy','ship']}[staffTrait(person)].includes(role);
+ return {role,cost:affinity?140:180,hours:affinity?1.5:2,points:8};
+}
+function trainEmployee(g,site,person,role){
+ if(!person||!site.people.includes(person)||person.training||!onShift(person,g.t)||available(g,person)<=.45||site.shop.jobs.some(j=>j.task?.worker===person.id)||site.presses.some(p=>p.technician===person.id))return false;
+ const q=trainingQuote(person,role);if(!q||spendingRoom(g)<q.cost)return false;
+ book(g,'hiring',-q.cost,site);person.training={role,until:g.t+q.hours*HOUR,points:q.points};return true;
+}
+function staffTrainingTick(g,site){
+ for(const person of site.people){const training=person.training;if(!training||training.until>g.t)continue;
+  delete person.training;practice(g,person,training.role,training.points);report(g,site,person.name+' · Schulung abgeschlossen.');
+ }
+}
 function gainExperience(g,site,person,amount,role=person.role) {
   if(ROLE_KEYS.includes(role))practice(g,person,role,amount);
   const before=wageLevel(person);

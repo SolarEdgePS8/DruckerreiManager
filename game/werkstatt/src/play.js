@@ -45,6 +45,7 @@ applyTheme();
 
 const findSite=()=>g?.sites.find(site=>site.id===g.selected)??g?.sites[0];
 const headlines={
+  planning:['Produktionsplan',''],
   career:['Karriere','Talente und Meisterschaften'],
   director:['Betriebsleitung','Personal, Investitionen und Fähigkeiten im laufenden Betrieb'],
   studio:['Vorstufenstudio','Kundenprojekte, Workflow-Automation und digitale Freigaben'],
@@ -305,11 +306,38 @@ function showSave() {
   el('save-form')?.querySelector('input')?.select?.();
 }
 
+function opsText(de,en){return Career.language()==='en'?en:de}
+function renderPlanning(site){
+ const t=opsText,d=dispatchOverview(g,site);
+ const card=row=>{
+  const j=site.shop.jobs.find(x=>x.id===row.id),spec=BY_ORDER[j.spec],press=getOrderPress(site,j);
+  const phase=ORDER_PHASE[j.phase][1],minutes=j.task?Math.max(0,Math.ceil((j.task.end-g.t)/HOUR*60)):null;
+  const reason=j.productionIssue||orderTaskBlock(g,site,j)||handoffWait(g,site,j);
+  return '<article class="card plan-job" draggable="true" data-plan-job="'+j.id+'"><strong>'+safe(row.title)+'</strong><span>'+safe(spec.client)+' · '+number(spec.copies)+'</span><span>'+safe(phase)+' · '+clock(j.due)+'</span><span>'+(press?safe(PRESSES[press.model].name):'—')+(minutes===null?'':' · '+minutes+' min')+'</span>'+ (reason?'<span class="bad">'+safe(reason)+'</span>':'')+(row.urgent?pill(t('Termindruck','Due soon'),'alert'):'')+'<div class="inline">'+button('hall-ticket',j.id,t('Öffnen','Open'),{css:'small'})+button('job-priority',j.id,row.priority?t('Priorität entfernen','Remove priority'):t('Priorisieren','Prioritise'),{disabled:!row.priority&&d.priority>=2,css:'small'})+'</div></article>'
+ };
+ const lane=(name,rows,priority)=>'<section class="plan-lane card" data-plan-drop="'+priority+'"><h3>'+name+' · '+rows.length+'</h3>'+(rows.map(card).join('')||'<p class="muted">'+t('Keine Aufträge','No jobs')+'</p>')+'</section>';
+ const machines=site.presses.map(p=>'<div class="news-line"><span>'+safe(PRESSES[p.model].name)+'</span><span>'+safe(describePress(site,p))+'</span></div>').join('');
+ return '<div class="stack"><div data-no-translate class="card stack"><h3>'+t('Reihenfolge und Engpässe','Queue and bottlenecks')+'</h3><p>'+t('Aufträge in Priorität ziehen oder per Schaltfläche ändern. Die Reihenfolge beeinflusst freie Kapazität, nicht laufende Arbeiten. Terminschutz bleibt aktiv.','Drag jobs to priority or use the buttons. Queue changes affect free capacity, not running work. Deadline protection remains active.')+'</p>'+dispatchControls(site)+'<div class="plan-board">'+lane(t('Priorität (max. 2)','Priority (max. 2)'),d.rows.filter(r=>r.priority),'on')+lane(t('Reguläre Reihenfolge','Regular queue'),d.rows.filter(r=>!r.priority),'off')+'</div></div><section class="card stack"><h3>'+t('Maschinenbelegung','Machine occupancy')+'</h3>'+(machines||'<p>'+t('Keine Maschinen','No machines')+'</p>')+'</section></div>'
+}
+function procurementPanel(site){
+ const t=opsText;
+ const rows=Object.keys(STOCK).map(sku=>'<article class="card stack"><strong>'+safe(STOCK[sku].name)+'</strong><small>'+t('Bestand','Stock')+' '+number(remainingStock(site,sku))+' · '+t('Gebinde','Pack')+' '+STOCK[sku].pack+' '+STOCK[sku].unit+'</small><div class="supply-options">'+Object.keys(SUPPLIER_OPTIONS).map(kind=>{const q=supplierQuote(g,site,sku,kind);const label=({economy:t('Sparlieferung','Economy'),standard:t('Standard','Standard'),express:t('Express','Express')})[kind];return button('supplier-order',sku+'/'+kind,label+' · '+money(q.actual)+' · '+SUPPLIER_OPTIONS[kind].hours+' h',{disabled:pendingSupplies(site).length>=12||spendingRoom(g)+Career.cardAvailable()<q.actual||orderStockUsed(site,STOCK[sku].unit)+inboundReserved(site,STOCK[sku].unit)+q.qty>sheetCapacity(site,STOCK[sku].unit)})}).join('')+'</div></article>').join('');
+ return '<details class="card stack" data-keep="procurement" data-no-translate><summary>'+t('Lieferanten & geplante Materialkäufe','Suppliers & planned purchases')+'</summary><p>'+t('Bezahlung bei Bestellung, Zugang erst bei Anlieferung. Lagerplatz wird reserviert.','Pay when ordering; stock arrives later. Storage is reserved.')+'</p><div class="cards">'+rows+'</div><h3>'+t('Unterwegs','Inbound')+' · '+pendingSupplies(site).length+'</h3>'+pendingSupplies(site).map(q=>'<div class="news-line"><span>'+safe(STOCK[q.sku].name)+' · '+q.qty+'</span><span>'+clock(q.due)+' · '+money(q.value)+'</span></div>').join('')+'</details>'
+}
+function staffTrainingPanel(site,person){
+ const t=opsText,role=person.role,q=trainingQuote(person,role);
+ const names={precise:t('Präzise','Precise'),quick:t('Schnell','Quick'),social:t('Sozial','Social'),analytical:t('Analytisch','Analytical')};
+ return '<div class="staff-training" data-no-translate><small>'+t('Talentprofil','Trait')+': '+names[staffTrait(person)]+'</small>'+(person.training?'<p>'+t('In Schulung bis','Training until')+' '+clock(person.training.until)+'</p>':q?button('staff-training',person.id,t('Fachschulung','Role training')+' · '+money(q.cost)+' · '+q.hours+' h',{css:'small',disabled:!onShift(person,g.t)||available(g,person)<=.45||spendingRoom(g)<q.cost||site.shop.jobs.some(j=>j.task?.worker===person.id)||site.presses.some(p=>p.technician===person.id)}):'<small>'+t('Fachpraxis Maximum','Role practice maximum')+'</small>')+'</div>'
+}
+function customerPanel(site){
+ const t=opsText,rows=[...(site.shop.customers??[])].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
+ return '<details class="card stack" data-keep="customers" data-no-translate><summary>'+t('Kundenhistorie','Customer history')+' · '+(site.shop.customers??[]).length+'</summary>'+ (rows.map(r=>'<div class="news-line"><span>'+safe(r.client)+' · '+r.orders+' '+t('Aufträge','jobs')+' · '+Math.round(r.clean/r.orders*100)+'% '+t('fehlerfrei & pünktlich','clean & on time')+'</span><strong>'+money(r.revenue)+'</strong></div>').join('')||'<p>'+t('Noch keine bezahlten Kundenaufträge.','No paid customer jobs yet.')+'</p>')+'</details>'
+}
 function renderCommandCenter(site){
  const en=Career.language()==='en',t=(de,enText)=>en?enText:de,d=dispatchOverview(g,site);
  const due=d.rows.filter(r=>r.urgent||r.blocked).slice(0,2);
  const targets=due.map(r=>button('hall-ticket',r.id,(r.blocked?t('Klärung: ','Blocked: '):t('Termin: ','Due: '))+safe(r.title),{css:'command-alert'})).join('');
- return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','desk',d.active+' '+t('Aufträge','jobs'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div>'+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
+ return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','planning',d.active+' '+t('Produktionsplan','Planning'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div>'+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
 }
 function presentHeader(site) {
   const meta=REGIONS[site.id];
@@ -463,7 +491,7 @@ function renderStaff(site) {
     const habit=activeHabit(g,person);
     const companion=site.people.find(member=>member.id===person.breakWith);
     const status=person.breakUntil>g.t?pill('Pause · '+timeLeft(person.breakUntil-g.t)+(companion?' · mit '+safe(companion.name.split(' ')[0]):''),'live'):habit?pill(person.flagged?habit[0]:'Abwesend','alert'):'';
-    return '<article class="card staff-card"><div><h3>'+safe(person.name)+' '+pill('Level '+wageLevel(person))+' '+status+' '+pill(MOODS[staffMood(g,person)])+'</h3><p>'+money(monthlyWage(person))+' / Monat · '+(onShift(person,g.t)?'Im Dienst':'Außer Dienst')+' · '+(wageLevel(person)<12?Math.floor(person.xp%18)+'/18 EP':'Höchstlevel')+'</p>'+skillCards(person.skills)+staffMemory(person,site)+'</div>'+
+    return '<article class="card staff-card"><div><h3>'+safe(person.name)+' '+pill('Level '+wageLevel(person))+' '+status+' '+pill(MOODS[staffMood(g,person)])+'</h3><p>'+money(monthlyWage(person))+' / Monat · '+(onShift(person,g.t)?'Im Dienst':'Außer Dienst')+' · '+(wageLevel(person)<12?Math.floor(person.xp%18)+'/18 EP':'Höchstlevel')+'</p>'+skillCards(person.skills)+staffTrainingPanel(site,person)+staffMemory(person,site)+'</div>'+
       '<div class="stack">'+selectChange('role',person.id,'Einsatzbereich',options)+selectChange('shift',person.id,'Schicht',shifts)+(alternatives?selectChange('move',person.id,'Standortwechsel',option('','Standort wählen',true)+alternatives):'')+'</div>'+
       '<div class="inline">'+(person.flagged?button('talk',person.id,'Ansprechen',{css:'small'}):'')+button('fire',person.id,'Entlassen',{css:'small subtle'})+'</div></article>';
   }).join('');
@@ -506,7 +534,7 @@ function renderWarehouse(site) {
   const pool=unit=>stat(unit,number(orderStockUsed(site,unit))+' / '+number(sheetCapacity(site,unit)))+meter(orderStockUsed(site,unit)/sheetCapacity(site,unit));
   const buffer=bufferedOrders(site).sort((a,b)=>a.due-b.due);
   const waiting=buffer.map(job=>'<div class="news-line"><span>'+safe(BY_ORDER[job.spec].title)+' · '+safe(orderStatus(job))+'</span>'+button('hall-ticket',job.id,'Auftrag öffnen',{css:'small subtle'})+'</div>').join('');
-  return heading('Auftragslager','Separater Lagerbereich für Kundenaufträge')+
+  return procurementPanel(site)+heading('Auftragslager','Separater Lagerbereich für Kundenaufträge')+
     '<article class="card stack">'+pool('Bogen')+pool('m')+stat('Chargenplätze',buffer.length+' / '+orderBufferCapacity(site))+meter(buffer.length/orderBufferCapacity(site),buffer.length>=orderBufferCapacity(site))+waiting+
     (lots?'<div class="table-wrap"><table><thead><tr><th>Bedruckstoff</th><th>Restmenge</th><th>Bestandswert</th></tr></thead><tbody>'+lots+'</tbody></table></div>':'<p>Material wird bei der Fertigungsplanung des Auftrags beschafft.</p>')+'</article>'+
     heading('Lagerware','Zwischenlager und Fertigwaren belegen zusammen den Warenplatz für Lagerware. Eingehende Umlagerungen reservieren Platz.')+
@@ -557,7 +585,7 @@ function renderMarket(site) {
   const deals=active?'<article class="card stack"><h3>'+active.name+'</h3><p>'+PRODUCTS[active.p].name+' · noch '+timeLeft(active.due-g.t)+'</p>'+stat('Geliefert',active.delivered+' / '+active.qty)+stat('Auszahlung',money(active.reward))+meter(active.delivered/active.qty)+'</article>':
     dealOffers(g,site).map((offer,i)=>'<article class="card stack"><h3>'+offer.name+'</h3><p>'+offer.qty+' Paletten '+PRODUCTS[offer.p].name+' · '+offer.hours+' Spielstunden</p>'+stat('Bei Erfüllung',money(offer.reward))+stat('Bei Verspätung',money(offer.penalty))+button('deal',i,'Auftrag annehmen',{primary:true})+'</article>').join('');
   const sales=!g.playerDispatch&&site.people.some(person=>person.role==='sales')?'<article class="card stack"><h3>Vertrieb</h3>'+button('team-sales','',site.shop.autoSales===false?'Auftragsannahme aktivieren':'Auftragsannahme pausieren',{css:'small'})+'</article>':'';
-  return '<div class="cards">'+sales+'<article class="card stack"><h3>Konkurrenz im Viertel</h3>'+pill(pulse.name,'live')+'<p>'+pulse.text+'</p>'+stat('Konkurrent',rivals.name)+stat('Schwerpunkt',PRODUCTS[rivals.specialty].name)+stat('Preisindex',Math.round(rivals.listed*100)+' %')+(rivals.sale?'<p>Preisaktion läuft. Kunden vergleichen in diesem Segment genauer.</p>':'')+'</article><article class="card stack"><h3>Lokale Akquise</h3><p>Werbung kostet sofort. Für einige Spielstunden steigen Auftragschancen und Nachfrage.</p><div class="inline">'+campaign+'</div></article></div>'+
+  return customerPanel(site)+'<div class="cards">'+sales+'<article class="card stack"><h3>Konkurrenz im Viertel</h3>'+pill(pulse.name,'live')+'<p>'+pulse.text+'</p>'+stat('Konkurrent',rivals.name)+stat('Schwerpunkt',PRODUCTS[rivals.specialty].name)+stat('Preisindex',Math.round(rivals.listed*100)+' %')+(rivals.sale?'<p>Preisaktion läuft. Kunden vergleichen in diesem Segment genauer.</p>':'')+'</article><article class="card stack"><h3>Lokale Akquise</h3><p>Werbung kostet sofort. Für einige Spielstunden steigen Auftragschancen und Nachfrage.</p><div class="inline">'+campaign+'</div></article></div>'+
     heading('Lagerverkauf')+'<div class="inline">'+(g.playerDispatch?'':button('automation','sell',site.sell?'Auto-Versand an':'Auto-Versand aus'))+button('automation','wholesale',site.wholesale?'Restpostenverkauf an':'Restpostenverkauf aus',{css:'subtle'})+'</div>'+
     heading('Regionale Nachfrage','Sie erholt sich stündlich. Höhere Preise bremsen die Nachfrage, Vertriebskräfte verbessern Preis und Absatz.')+'<div class="cards">'+priceCards+'</div>'+
     heading('Großaufträge','Auszahlung bei vollständiger Lieferung.')+'<div class="cards">'+deals+'</div><div class="market-contacts">'+button('shadow','','Hinterzimmer',{css:'small subtle'})+'</div>';
@@ -636,7 +664,7 @@ function renderMoney(site) {
     '<details class="card job-more" data-keep="finance-entries"><summary>Buchungen</summary><div class="table-wrap"><table><thead><tr><th>Zeit</th><th>Standort</th><th>Buchung</th><th>Betrag</th></tr></thead><tbody>'+
     (rows||'<tr><td colspan="4">Noch keine Buchungen</td></tr>')+'</tbody></table></div></details>';
 }
-const screens={ career:renderCareer, director:renderDirector, studio:renderStudio, layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
+const screens={ planning:renderPlanning, career:renderCareer, director:renderDirector, studio:renderStudio, layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
 
 function render(force=false) {
   if(!force&&Date.now()<holdRenderUntil)return;
@@ -666,7 +694,7 @@ function render(force=false) {
 
 function switchPane(key) {
   if(!['desk','hall'].includes(key)&&!(key in screens))return;
-  detailOpen=key in screens&&!['layout','career','director','studio'].includes(key);
+  detailOpen=key in screens&&!['layout','career','director','studio','planning'].includes(key);
   pane=key;
   render(true);
   window.scrollTo(0,0);
@@ -750,6 +778,19 @@ function commitFixture(site,x,y,r) {
     alertUser(name+' steht am neuen Platz.');
   }
 }
+document.addEventListener('dragstart',event=>{
+ const card=event.target.closest?.('[data-plan-job]');if(!card||pane!=='planning'||!event.dataTransfer)return;
+ event.dataTransfer.setData('text/plain',card.dataset.planJob);event.dataTransfer.effectAllowed='move';holdRenderUntil=Date.now()+10000;
+});
+document.addEventListener('dragover',event=>{if(pane==='planning'&&event.target.closest?.('[data-plan-drop]'))event.preventDefault()});
+document.addEventListener('dragend',()=>{holdRenderUntil=0});
+document.addEventListener('drop',event=>{
+ const lane=event.target.closest?.('[data-plan-drop]');if(!lane||pane!=='planning'||!g||g.careerEnded)return;
+ event.preventDefault();holdRenderUntil=0;
+ const site=findSite(),job=site.shop.jobs.find(j=>j.id===Number(event.dataTransfer?.getData('text/plain')));
+ if(!setJobPriority(site,job,lane.dataset.planDrop==='on'))alertUser(opsText('Maximal zwei Prioritätsaufträge.','Two priority jobs at most.'));
+ render(true);autosave();
+});
 document.addEventListener('pointerdown',event=>{
   if(event.target.closest('button[data-act], summary'))holdRenderUntil=Date.now()+1000;
 });
@@ -971,6 +1012,8 @@ document.addEventListener('click',event=>{
       else if(el('dialog').open)el('dialog').close();
       break;
     }
+    case 'supplier-order': {const [sku,kind]=String(key).split('/');if(!orderSupplies(g,site,sku,kind))alertUser(opsText('Bestellung nicht möglich.','Purchase unavailable.'));break;}
+    case 'staff-training': {const person=site.people.find(x=>x.id===Number(key));if(!trainEmployee(g,site,person,person?.role))alertUser(opsText('Schulung derzeit nicht möglich.','Training unavailable.'));break;}
     case 'job-priority': {const job=site.shop.jobs.find(j=>j.id===Number(key));if(!setJobPriority(site,job,!job?.priority))alertUser(Career.language()==='en'?'Two priority jobs per site at most.':'Maximal zwei Prioritätsaufträge je Standort.');break;}
     case 'order-select':
       if(site.shop.jobs.some(item=>item.id===Number(key)))g.shop.selected[site.id]=Number(key);

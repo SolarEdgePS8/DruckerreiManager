@@ -36,7 +36,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profile/);
     assert.equal(await button('tab','hall').innerText(),'Factory floor');
     await p.locator('#account-close').click();
-    assert(await p.locator('.career-shortcut').count()>0);assert(await p.locator('.command-center').isVisible());assert.match(await p.locator('.command-title').innerText(),/Command centre/);await p.locator('.command-actions [data-key=desk]').first().click();await p.locator('.dispatch-settings summary').click();await p.locator('[data-change=dispatch-policy]').selectOption('value');assert.equal(await p.evaluate(()=>dispatchPolicy(findSite())),'value');await p.locator('[data-change=dispatch-policy]').selectOption('deadline');await p.locator('.main-tabs [data-key=hall]').click();
+    assert(await p.locator('.career-shortcut').count()>0);assert(await p.locator('.command-center').isVisible());assert.match(await p.locator('.command-title').innerText(),/Command centre/);await p.locator('.command-actions [data-key=planning]').first().click();assert(await p.locator('.plan-board').isVisible());await p.locator('.main-tabs [data-key=desk]').click();await p.locator('.dispatch-settings summary').click();await p.locator('[data-change=dispatch-policy]').selectOption('value');assert.equal(await p.evaluate(()=>dispatchPolicy(findSite())),'value');await p.locator('[data-change=dispatch-policy]').selectOption('deadline');await p.locator('.main-tabs [data-key=hall]').click();
     assert(await p.locator('.career-hud').isVisible());assert(await p.locator('.career-hud progress').count()>=1);
     await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),65);assert.equal(await p.locator('.career-pips').count(),65);assert.equal(await p.locator('.career-trophy').count(),97); assert.equal(await p.locator('[data-act=director-focus]').count(),4);assert(await p.locator('.career-summary').isVisible());assert.equal(await p.locator('details[data-keep^=career-track-]').count(),4);await p.locator('details[data-keep=career-track-production] summary').click();assert(await p.locator('details[data-keep=career-track-production]').evaluate(el=>el.open)); // native order/workbench integration
     for(const key of ['desk','layout','studio','director','career','machines','staff','warehouse','regions','market','money','hall']){
@@ -52,7 +52,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.waitForFunction(()=>document.documentElement.lang==='de');
     assert.match(await p.locator('#navsaves').innerText(),/Profil/);
     assert.equal(await button('tab','hall').innerText(),'Werkhalle');
-    await p.locator('#account-close').click();
+    await p.locator('#account-close').click();await p.locator('.main-tabs [data-key=planning]').click();assert(await p.locator('.plan-board').isVisible());await p.locator('.main-tabs [data-key=hall]').click();
     await button('tab','director').click();assert.equal(await p.locator('.industry-finance,.industry-team,.industry-digital,.industry-market,.industry-network,.industry-events,.industry-balance').count(),7);
     await button('director-industry','card-upgrade').click();assert.match(await p.locator('.industry-finance').innerText(),/Classic/);
     await button('director-industry','card-toggle').click();assert.equal(await p.evaluate(()=>Career.brief().expansion.cardOn),true);
