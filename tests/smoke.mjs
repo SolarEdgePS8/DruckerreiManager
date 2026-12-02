@@ -17,3 +17,5 @@ Career.decide('ceo','negotiate');assert.equal(g.cash,8150);
 Career.decide('biz','loan');assert.equal(g.debt,10000);assert.equal(g.cash,18150);
 Career.decide('biz','repay');assert.equal(g.cash,8150);assert.equal(g.debt,0);
 `);console.log('PASS unified cash, ledger, wages and loans');
+
+import './dispatch-control.mjs';

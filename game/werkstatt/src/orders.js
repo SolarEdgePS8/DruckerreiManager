@@ -179,6 +179,7 @@ function queueRepeatOrder(g,site,job) {
   const copies=Math.ceil(spec.copies*1.3/10)*10;
   const followUp={...spec,id,title:'Folgeauftrag · '+spec.title,copies,budget:Math.round(spec.budget*1.23),hours:spec.hours+1,file:null,
     briefing:'Der Kunde bestellt nach guter Lieferung erneut. Auflage und Liefertermin wurden angepasst.',repeat:true,publicOffer:false};
+  delete followUp.serviceContract;
   g.shop.templates[id]=followUp;
   BY_ORDER[id]=followUp;
   site.shop.repeatOrders[relationship]={id,ready:g.t+(job.fastFollowup?.5:2)*HOUR,taken:false};
@@ -226,6 +227,39 @@ function marketPulse(g,site) {
   if(cycle&&sequence[0]===draw(cycle-1).at(-1))[sequence[0],sequence[1]]=[sequence[1],sequence[0]];
   return MARKET_PULSES[sequence[day%MARKET_PULSES.length]];
 }
+const SERVICE_CONTRACTS={express:{bonus:.12,penalty:.12,hours:.80},quality:{bonus:.10,penalty:.10,hours:1.10},reliable:{bonus:.07,penalty:.07,hours:1}};
+function contractTerms(spec){return SERVICE_CONTRACTS[spec?.serviceContract]||null;}
+function settleServiceContract(g,site,job,late){
+ const spec=BY_ORDER[job.spec],terms=contractTerms(spec);if(!terms||job.serviceResult)return;
+ const success=!late&&(spec.serviceContract==='quality'?job.quality?.pass&&!job.failed:spec.serviceContract==='reliable'?!job.failed:true);
+ const amount=moneyRound(job.price*(success?terms.bonus:-terms.penalty));
+ job.price=Math.max(0,moneyRound(job.price+amount));job.serviceResult={success:Boolean(success),amount};
+ site.shop.reputation=Math.max(65,Math.min(120,site.shop.reputation+(success?1:-2)));
+ orderEvent(g,site,job,success?'Servicevertrag erfüllt · Bonus '+amount+' €':'Servicevertrag verfehlt · Abzug '+(-amount)+' €');
+}
+const DISPATCH_POLICIES=['deadline','value','short'];
+function activeDispatch(job){return !['paid','invoice','cancelled'].includes(job.phase)}
+function dispatchPolicy(site){return DISPATCH_POLICIES.includes(site.shop.dispatchPolicy)?site.shop.dispatchPolicy:'deadline'}
+function setDispatchPolicy(site,policy){if(!DISPATCH_POLICIES.includes(policy))return false;site.shop.dispatchPolicy=policy;return true}
+function setJobPriority(site,job,on){
+ if(!job||!site.shop.jobs.includes(job)||!activeDispatch(job))return false;
+ if(on&&site.shop.jobs.filter(j=>activeDispatch(j)&&j.priority===true&&j!==job).length>=2)return false;
+ job.priority=!!on;return true
+}
+function dispatchOrder(g,site,jobs){
+ const policy=dispatchPolicy(site);
+ const key=job=>{
+  const protectedJob=job.due-g.t<=2*HOUR||g.t-job.day>=4*HOUR;
+  const size=Math.max(1,BY_ORDER[job.spec]?.copies||500);
+  return [protectedJob?0:1,protectedJob?job.due:job.priority===true?0:1,protectedJob?0:policy==='value'?-job.price:policy==='short'?size:job.due,job.due,job.id]
+ };
+ return [...jobs].map(job=>({job,k:key(job)})).sort((a,b)=>{for(let i=0;i<a.k.length;i++){const n=a.k[i]-b.k[i];if(n)return n}return 0}).map(x=>x.job)
+}
+function dispatchOverview(g,site){
+ const active=site.shop.jobs.filter(activeDispatch);
+ const rows=dispatchOrder(g,site,active).map(job=>({id:job.id,phase:job.phase,priority:job.priority===true,due:job.due,late:job.due<g.t,urgent:job.due-g.t<=2*HOUR,blocked:Boolean(job.productionIssue||job.phase==='remedy'||orderTaskBlock(g,site,job)||handoffWait(g,site,job)),title:BY_ORDER[job.spec]?.title||String(job.id)}));
+ return {policy:dispatchPolicy(site),rows,active:active.length,urgent:rows.filter(r=>r.urgent).length,blocked:rows.filter(r=>r.blocked).length,priority:rows.filter(r=>r.priority).length,receivables:site.shop.jobs.filter(j=>j.phase==='invoice').reduce((n,j)=>n+j.price,0)}
+}
 function rollingOffers(g,site) {
   const window=Math.floor(g.t/(6*HOUR));
   const pulse=marketPulse(g,site);
@@ -233,7 +267,7 @@ function rollingOffers(g,site) {
   const rank=spec=>(pulse.boost.includes(spec.p)?0:1)+(worldRoll(seed,site.id,window,spec.id,'position')/0x100000000);
   const basic=ORDER_SPECS.find(base=>base.id==='cafe');
   const pool=[basic,...ORDER_SPECS.filter(spec=>spec!==basic).sort((a,b)=>rank(a)-rank(b))];
-  return pool.slice(0,5).map(base=>{
+  return pool.slice(0,5).map((base,index)=>{
     const roll=key=>worldRoll(seed,site.id,window,base.id,key);
     const groups=PRINT_CUSTOMERS[base.id];
     const surname=CUSTOMER_NAMES[roll('kunde')%CUSTOMER_NAMES.length];
@@ -246,7 +280,9 @@ function rollingOffers(g,site) {
     const fileRoll=roll('datei')%5;
     const file=fileRoll<=1?null:fileRoll===2&&!['label','carton'].includes(base.id)?'bleed':base.file;
     const briefing=base.briefing.replace(String(base.copies)+' ',copies+' ').replace(String(base.copies).replace(/\B(?=(\d{3})+(?!\d))/g,'.')+' ',new Intl.NumberFormat('de-DE').format(copies)+' ');
-    return {...base,id:'lead-'+seed+'-'+site.id+'-'+window+'-'+base.id,client,copies,budget,hours,pay,title,briefing,file,publicOffer:true,expiresAt:(window+1)*6*HOUR,starter:base.id==='cafe'};
+    const serviceContract=sameDay(g.t)>=3&&index===3?['express','quality','reliable'][Math.floor(window/2)%3]:undefined;
+    const terms=SERVICE_CONTRACTS[serviceContract];
+    return {...base,id:'lead-'+seed+'-'+site.id+'-'+window+'-'+base.id,client,copies,budget,hours:terms?Math.max(5,Math.round(hours*terms.hours)):hours,pay,title,briefing,file,publicOffer:true,expiresAt:(window+1)*6*HOUR,starter:base.id==='cafe',...(terms?{serviceContract}:{})};
   });
 }
 function orderAvailable(g,site) {
@@ -304,6 +340,7 @@ function quoteCustom(g,site,template,copies,title,percent,color='') {
 }
 function transferJob(g,from,to,job) {
   if(!to||to===from||!job||job.task||!['preflight','proof','approval','plan'].includes(job.phase))return false;
+  if(job.priority&&to.shop.jobs.filter(j=>activeDispatch(j)&&j.priority===true).length>=2)job.priority=false;
   from.shop.jobs=from.shop.jobs.filter(item=>item!==job);
   job.press=null;
   to.shop.jobs.push(job);
@@ -775,7 +812,7 @@ function coordinateOrders(g,site) {
   const lead=productionLead(g,site);
   const founder=!lead&&g.founderAssistance&&!site.shop.founderRetired&&founderHours(g).here;
   if(!lead&&!founder)return;
-  const pending=site.shop.jobs.filter(job=>!['paid','cancelled','invoice'].includes(job.phase)).sort((a,b)=>a.due-b.due);
+  const pending=dispatchOrder(g,site,site.shop.jobs.filter(activeDispatch));
   for(const job of pending) {
     if(job.manualProduction||job.retryCoordinationAt>g.t)continue;
     job.coordinator=lead?.id??0;
@@ -845,7 +882,7 @@ function assignOrderWorkers(g,site) {
     }
   }
   if(!site.active)return;
-  for(const job of site.shop.jobs) {
+  for(const job of dispatchOrder(g,site,site.shop.jobs.filter(activeDispatch))) {
     const task=job.task;
     if(!task?.automatic||task.worker)continue;
     if(['makeready','print'].includes(task.key)&&pressBlock(g,site,getOrderPress(site,job)))continue;
@@ -1102,6 +1139,7 @@ function completeOrderTask(g,site,job) {
       job.price=moneyRound(job.price*.92);
       site.shop.reputation=Math.max(65,site.shop.reputation-5);
     } else site.shop.reputation=Math.min(120,site.shop.reputation+2);
+    settleServiceContract(g,site,job,late);
     recordDeliveryStreak(g,site,job,late,assigned);
     releasePress(site,job);
     job.bufferHeld=false;
@@ -1133,6 +1171,7 @@ function recordDeliveryStreak(g,site,job,late,person) {
   }
 }
 function settleInvoice(g,site,job) {
+  if(job.phase==='paid'||job.phase==='cancelled')return false;
   book(g,'orderRevenue',job.price,site);
   job.phase='paid';
   job.paid=g.t;
@@ -1141,6 +1180,7 @@ function settleInvoice(g,site,job) {
   queueRepeatOrder(g,site,job);
   orderEvent(g,site,job,'Zahlung eingegangen · Auftrag abgeschlossen.');
   if(g.shop.onboarding)g.shop.onboarding=false;
+  return true;
 }
 function orderTick(g,site,dt,closed=false) {
   if(!site.shop)return;
@@ -1158,7 +1198,7 @@ function orderTick(g,site,dt,closed=false) {
   const stoppedAtStart=new Set(closed?[]:site.presses.filter(press=>pressBlock(g,site,press)).map(press=>press.id));
   serviceTick(g,site,dt,closed);
   if(!closed){refreshFounderRole(g,site);assignOrderWorkers(g,site);}
-  const queue=!closed&&site.shop.staffProduction?[...site.shop.jobs].sort((a,b)=>a.due-b.due):site.shop.jobs;
+  const queue=!closed?dispatchOrder(g,site,site.shop.jobs.filter(j=>!['paid','cancelled'].includes(j.phase))):site.shop.jobs;
   for(const job of queue) {
     if(job.task) {
       const task=job.task;
@@ -1195,7 +1235,7 @@ function orderTick(g,site,dt,closed=false) {
   }
   coordinateOrders(g,site);
   if(g.playerDispatch||!site.active||!site.shop.workAuto)return;
-  for(const job of site.shop.jobs) {
+  for(const job of dispatchOrder(g,site,site.shop.jobs.filter(activeDispatch))) {
     if(job.task||job.production||job.prepPack)continue;
     const role=jobWorkRole(job,job.phase);
     if(!role)continue;

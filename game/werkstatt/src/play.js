@@ -305,6 +305,12 @@ function showSave() {
   el('save-form')?.querySelector('input')?.select?.();
 }
 
+function renderCommandCenter(site){
+ const en=Career.language()==='en',t=(de,enText)=>en?enText:de,d=dispatchOverview(g,site);
+ const due=d.rows.filter(r=>r.urgent||r.blocked).slice(0,2);
+ const targets=due.map(r=>button('hall-ticket',r.id,(r.blocked?t('Klärung: ','Blocked: '):t('Termin: ','Due: '))+safe(r.title),{css:'command-alert'})).join('');
+ return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','desk',d.active+' '+t('Aufträge','jobs'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div>'+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
+}
 function presentHeader(site) {
   const meta=REGIONS[site.id];
   el('shift').textContent=clock(g.t);
@@ -317,6 +323,7 @@ function presentHeader(site) {
     stat('Versand aus Lager',number(g.shipped)));
   el('site-title').textContent=meta.name;
   mount('career-hud',careerHUD());
+  mount('command-center',renderCommandCenter(site));
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
   el('detail-nav').hidden=!detailOpen;
@@ -964,6 +971,7 @@ document.addEventListener('click',event=>{
       else if(el('dialog').open)el('dialog').close();
       break;
     }
+    case 'job-priority': {const job=site.shop.jobs.find(j=>j.id===Number(key));if(!setJobPriority(site,job,!job?.priority))alertUser(Career.language()==='en'?'Two priority jobs per site at most.':'Maximal zwei Prioritätsaufträge je Standort.');break;}
     case 'order-select':
       if(site.shop.jobs.some(item=>item.id===Number(key)))g.shop.selected[site.id]=Number(key);
       break;
@@ -1121,6 +1129,7 @@ document.addEventListener('change',event=>{
     const person=site.people.find(member=>member.id===Number(control.value));
     if(control.value==='0'||person&&onShift(person,g.t)&&!personalControlBlock(g,person))selectedOperator=Number(control.value);
   }
+  if(change==='dispatch-policy'&&!g.careerEnded)setDispatchPolicy(site,control.value);
   if(change==='idle-route'&&Object.hasOwn(IDLE_ROUTES,control.value))site.shop.idleRoute=control.value;
   if(change==='order-press') {
     const job=site.shop.jobs.find(item=>item.id===Number(key));
@@ -1150,6 +1159,7 @@ document.addEventListener('change',event=>{
   render(true);autosave();
 });
 document.addEventListener('keydown',event=>{
+  if(viewMode==='play'&&g&&event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.repeat&&!document.querySelector('dialog[open]')&&!/INPUT|SELECT|TEXTAREA/.test(event.target.tagName)&&!event.target.isContentEditable){const key=event.key.toLowerCase(),dest=({'1':'hall','2':'desk','3':'money','4':'career'})[key];if(dest){event.preventDefault();switchPane(dest);return}if(key==='p'&&!g.careerEnded){event.preventDefault();speed=speed?0:1;g.started=true;if(!speed)task=null;render(true);autosave();return}}
   if(pane!=='layout'||!event.target.dataset.floorCell||viewMode!=='play')return;
   const movement={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key];
   if(!movement)return;
