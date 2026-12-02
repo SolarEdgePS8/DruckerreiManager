@@ -14,7 +14,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const ctx=await b.newContext(opts),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const tap=async(sel)=>p.locator(sel).first().tap();
  await p.goto(url);await tap('[data-act=new]');await p.locator('#new-form input').fill('Mobile QA');await tap('#new-form button');await tap('[data-act=rent-first][data-key=hafen]');
- const quick=p.locator('#character-quick .character-quick-button');assert(await quick.isVisible());assert.match(await quick.innerText(),/Charakter wählen/);await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.locator('.character-panel').isVisible());
+ const quick=p.locator('#character-quick .character-quick-button');assert(await quick.isVisible());assert.match(await quick.innerText(),/Charakter wählen/);await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.locator('.character-panel').isVisible());await tap('#mobile-nav [data-key=hall]');
  const nav=p.locator('#mobile-nav');assert(await nav.isVisible(),name+' dock visible');const rect=await nav.boundingBox(),v=p.viewportSize();assert(rect.y+rect.height<=v.height+1);assert(rect.width<=v.width+1);
  for(const button of await nav.locator('button').all()){const r=await button.boundingBox();assert(r.width>=44&&r.height>=44,name+' dock touch target');}
  assert(await p.evaluate(()=>document.querySelector('.station-panel').getBoundingClientRect().top<document.querySelector('.factory').getBoundingClientRect().top));
