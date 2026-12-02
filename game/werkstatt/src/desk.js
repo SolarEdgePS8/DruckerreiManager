@@ -24,6 +24,12 @@ function orderFlow(job) {
 function offerMargin(spec,bid,cost) {
   return 'Bei Fremdvergabe ca. '+signed(offerPrice(spec,bid)-cost)+' vor Fixkosten';
 }
+function serviceLabel(spec){
+ const terms=contractTerms(spec);if(!terms)return '';
+ const en=Career.language()==='en',label=({express:en?'Express SLA':'Express-SLA',quality:en?'Quality SLA':'Qualitäts-SLA',reliable:en?'Delivery SLA':'Liefer-SLA'})[spec.serviceContract];
+ const rule=spec.serviceContract==='quality'?(en?'on time, passed QA, no reprint':'pünktlich, QA bestanden, kein Nachdruck'):spec.serviceContract==='reliable'?(en?'on time, no reprint':'pünktlich, kein Nachdruck'):(en?'on time':'pünktlich');
+ return '<div class="contract-note" data-no-translate><strong>'+label+'</strong> · +'+Math.round(terms.bonus*100)+'% / −'+Math.round(terms.penalty*100)+'% · '+rule+'</div>'
+}
 function orderCatalogue(site) {
   const offers=orderAvailable(g,site);
   if(!offers.length)return '<p class="muted">Zurzeit gibt es hier keine weiteren Anfragen.</p>';
@@ -33,7 +39,7 @@ function orderCatalogue(site) {
     const bid=orderBids.get(site.id+'/'+spec.id)??100;
     const local=competition(g,site,spec.p);
     const options=[90,95,100,105,110].map(percent=>option(percent,money(offerPrice(spec,percent)),percent===bid)).join('');
-    return '<article class="offer"><div><h3>'+safe(spec.client)+' · '+safe(spec.title)+'</h3><p>'+number(spec.copies)+' Stück · '+spec.size+' · '+spec.color+'</p><p>'+spec.briefing+'</p>'+pill(maps?'Druck im Haus möglich':'Druck im Partnerwerk')+(local.sale&&spec.p===local.specialty?pill('Konkurrenzpreisaktion','alert'):'')+(spec.repeat?pill('Stammkunde','live'):'')+'<div class="offer-budget"><small data-offer-margin>'+offerMargin(spec,bid,budget.total)+'</small><small'+(budget.required>g.cash?' class="bad"':'')+'>'+money(budget.required)+' bis zur Rechnung nötig</small></div></div><div>'+
+    return '<article class="offer"><div><h3>'+safe(spec.client)+' · '+safe(spec.title)+'</h3><p>'+number(spec.copies)+' Stück · '+spec.size+' · '+spec.color+'</p><p>'+spec.briefing+'</p>'+pill(maps?'Druck im Haus möglich':'Druck im Partnerwerk')+(local.sale&&spec.p===local.specialty?pill('Konkurrenzpreisaktion','alert'):'')+(spec.repeat?pill('Stammkunde','live'):'')+serviceLabel(spec)+'<div class="offer-budget"><small data-offer-margin>'+offerMargin(spec,bid,budget.total)+'</small><small'+(budget.required>g.cash?' class="bad"':'')+'>'+money(budget.required)+' bis zur Rechnung nötig</small></div></div><div>'+
       selectChange('order-bid',spec.id,'Angebot',options)+'<small>'+spec.hours+' Spielstunden Lieferfrist</small><small>'+(spec.pay?'Zahlungsziel '+spec.pay+' h':'Zahlung bei Abholung')+'</small>'+(spec.publicOffer?'<small>Anfrage bis '+clock(spec.expiresAt)+'</small>':'')+
       button('order-new',spec.id,'Auftrag annehmen',{primary:true})+'</div></article>';
   });
@@ -56,10 +62,10 @@ function queueRank(site,job) {
   return job.task||job.production||job.prepPack?2:1;
 }
 function jobQueue(site,job,archive=false) {
-  return '<div class="job-queue">'+site.shop.jobs.filter(ticket=>archivedOrder(ticket)===archive).sort((a,b)=>queueRank(site,a)-queueRank(site,b)||a.due-b.due).map(ticket=>{
+  return '<div class="job-queue">'+site.shop.jobs.filter(ticket=>archivedOrder(ticket)===archive).sort((a,b)=>queueRank(site,a)-queueRank(site,b)||Number(b.priority===true)-Number(a.priority===true)||a.due-b.due).map(ticket=>{
     const spec=BY_ORDER[ticket.spec];
     const hidden=archive&&!(spec.client+' '+spec.title+' '+ORDER_PHASE[ticket.phase][1]).toLocaleLowerCase('de').includes(archiveQuery.trim().toLocaleLowerCase('de'));
-    return '<button'+(hidden?' hidden':'')+' type="button" class="small" data-act="order-select" data-key="'+ticket.id+'" aria-pressed="'+(ticket===job)+'"><b>'+spec.client+'</b> · '+(queueRank(site,ticket)===0?'Klärung · ':'')+orderStatus(ticket)+'</button>';
+    return '<button'+(hidden?' hidden':'')+' type="button" class="small" data-act="order-select" data-key="'+ticket.id+'" aria-pressed="'+(ticket===job)+'"><b>'+spec.client+'</b> · '+(ticket.priority===true?'★ ':'')+(queueRank(site,ticket)===0?'Klärung · ':'')+orderStatus(ticket)+'</button>';
   }).join('')+'</div>';
 }
 let archiveQuery='';
@@ -260,6 +266,11 @@ function controlsForService(site,press) {
   const external=button('machine-service',press.id+(press.fault?'/repair':'/maint'),press.fault?'Kundendienst · 58 €':'Externe Wartung · 16 €',{css:'subtle'});
   return inHouse+external+(press.fault&&!free?button('tab','staff','Technik einteilen',{css:'small'}):'');
 }
+function dispatchControls(site){
+ const en=Career.language()==='en',t=(de,enText)=>en?enText:de;
+ const labels={deadline:t('Liefertermin','Deadline'),value:t('Auftragswert','Order value'),short:t('Kleine Auflagen','Small batches')};
+ return '<details class="dispatch-settings job-more" data-keep="dispatch-settings" data-no-translate><summary>'+t('Produktionsreihenfolge','Production queue')+' · '+labels[dispatchPolicy(site)]+'</summary><p>'+t('Wirkt auf die Automatik. Fällige Aufträge (≤ 2 h) und Aufträge ab 4 h Wartealter bleiben geschützt. Maximal zwei Prioritätsaufträge je Standort. Laufende Arbeit wird nicht unterbrochen.','Applies to automation. Jobs due within 2 h or aged 4 h are protected. At most two priority jobs per site. Running tasks are not interrupted.')+'</p>'+selectChange('dispatch-policy','',t('Strategie','Policy'),DISPATCH_POLICIES.map(k=>option(k,labels[k],dispatchPolicy(site)===k)).join(''))+'</details>';
+}
 function renderDesk(site) {
   const job=g.shop.selected[site.id]===0?null:activeOrder(g,site);
   const pending=site.shop.jobs.filter(item=>!['paid','invoice','cancelled'].includes(item.phase)).length;
@@ -268,7 +279,7 @@ function renderDesk(site) {
   const overview='<div class="desk-overview">'+pill(pending+' in Arbeit')+(attention?pill(attention+' blockiert','alert'):'')+(receivables?button('tab','money',money(receivables)+' offen',{css:'small subtle'}):'')+'</div>';
   const finance=g.cash<0?'<div class="issue"><strong>'+(spendingRoom(g)>0?'Überziehung genutzt':'Überziehungslinie ausgeschöpft')+'</strong>'+button('tab','money','Finanzen',{css:'small'})+'</div>':'';
   const inbox='<div class="job-queue desk-actions">'+(job?button('order-board','','Auftragsbörse'):'')+button('order-custom','','Eigenes Angebot')+'</div>';
-  const queue=overview+careerShortcut(site)+finance+jobQueue(site,job)+orderArchive(site,job);
+  const queue=overview+careerShortcut(site)+finance+dispatchControls(site)+jobQueue(site,job)+orderArchive(site,job);
   if(!job) {
     return '<div class="desk-layout"><div class="desk-main">'+(speed?'':'<div class="inline">'+button('speed',1,'Schicht starten',{primary:true})+'</div>')+inbox+queue+'<section class="card desk-card"><div class="kicker">AUFTRAGSEINGANG</div><h2>Was druckst du als Nächstes?</h2>'+orderCatalogue(site)+'</section></div></div>';
   }
@@ -282,7 +293,7 @@ function renderDesk(site) {
     (canMove&&elsewhere.length?selectChange('order-site',job.id,'Standortwechsel',option('','Ziel wählen',true)+elsewhere.map(branch=>option(branch.id,REGIONS[branch.id].name,false)).join('')):'')+button('order-cancel',job.id,'Stornieren',{css:'warn'})+'</div></details>':'';
   return '<div class="desk-layout has-order"><div class="desk-main">'+
     '<article class="card desk-card"><div class="job-head"><div><p class="kicker">'+spec.client+' · Auftrag '+String(job.id).padStart(3,'0')+'</p><h2>'+safe(spec.title)+'</h2><p>'+subtitle+'</p></div>'+pill(deadline,g.t>job.due&&!['invoice','paid','cancelled'].includes(job.phase)?'alert':'')+'</div>'+
-    '<section class="job-focus"><h3>'+orderStatus(job)+'</h3>'+(g.playerDispatch&&!archivedOrder(job)&&job.phase!=='invoice'?operatorPicker(site):'')+
+    '<section class="job-focus"><h3>'+orderStatus(job)+'</h3>'+serviceLabel(spec)+(activeDispatch(job)?'<div class="priority-control" data-no-translate>'+button('job-priority',job.id,job.priority===true?(Career.language()==='en'?'Remove priority':'Priorität entfernen'):(Career.language()==='en'?'Prioritise job':'Auftrag priorisieren'),{disabled:!job.priority&&dispatchOverview(g,site).priority>=2,css:'small'})+'</div>':'')+(g.playerDispatch&&!archivedOrder(job)&&job.phase!=='invoice'?operatorPicker(site):'')+
     ((['preflight','correction','proof','approval','plan'].includes(job.phase))?careerShortcut(site):'')+decisionPanel(site,job)+qualityReadout(job)+'</section>'+orderFlow(job)+
     jobChoice(site,job)+manage+(ledger?'<details class="job-more" data-keep="log-'+job.id+'"><summary>Auftragsverlauf</summary>'+ledger+'</details>':'')+'</article></div>'+
     '<aside class="card desk-queue" aria-label="Auftragsliste"><h2>Auftragsliste</h2>'+inbox+queue+'</aside></div>';

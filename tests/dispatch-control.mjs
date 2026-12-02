@@ -1,0 +1,22 @@
+import {simulation} from './native-harness.mjs';
+simulation()(`
+start(newFounding('Dispatch',13));rentFirstSite(g,'hafen');ensureShop(g);Career.checkpoint();
+const site=g.sites[0],make=(n)=>quoteCustom(g,site,'label',n,'Test '+n,90);
+const small=make(100),big=make(12000),mid=make(1000);assert(small&&big&&mid);
+small.due=8*HOUR;big.due=10*HOUR;mid.due=9*HOUR;
+assert.equal(dispatchOrder(g,site,[big,mid,small])[0],small);
+assert(setDispatchPolicy(site,'value'));assert.equal(dispatchOrder(g,site,[small,big,mid])[0],big);
+assert(setDispatchPolicy(site,'short'));assert.equal(dispatchOrder(g,site,[big,mid,small])[0],small);
+assert(setJobPriority(site,big,true));assert.equal(dispatchOrder(g,site,[small,big,mid])[0],big);
+assert(setJobPriority(site,mid,true));assert.equal(setJobPriority(site,small,true),false);
+small.due=HOUR;assert.equal(dispatchOrder(g,site,[big,small,mid])[0],small);
+small.due=8*HOUR;g.t=4*HOUR;big.day=g.t;mid.day=g.t;assert.equal(dispatchOrder(g,site,[big,small,mid])[0],small);
+assert.equal(dispatchOverview(g,site).priority,2);assert.equal(setDispatchPolicy(site,'invalid'),false);
+const cash=g.cash;small.delivered=g.t;small.phase='invoice';assert(settleInvoice(g,site,small));const once=g.cash;assert(once>cash);assert.equal(settleInvoice(g,site,small),false);assert.equal(g.cash,once);
+g.t=48*HOUR;const offers=rollingOffers(g,site);assert.equal(offers.length,5);const offer=offers.find(contractTerms);assert(offer);
+const j=newOrder(g,site,offer.id,90);assert(j);j.quality={pass:true};j.failed=0;
+const price=j.price;settleServiceContract(g,site,j,false);assert(j.serviceResult.success);assert(j.price>price);const first=j.price;settleServiceContract(g,site,j,false);assert.equal(j.price,first);
+const late=newOrder(g,site,'qa-contract',90,{...offer,id:'qa-contract'});assert(late);const old=late.price;settleServiceContract(g,site,late,true);assert(late.serviceResult.amount<0);assert(late.price<old);
+Career.checkpoint();assert.equal(SaveCodec.unpack(readSave()).workshop.sites[0].shop.dispatchPolicy,'short');
+`);
+console.log('PASS dispatch strategy, bounded priority, deadline and age protection, service bonus/penalty, no double settlement, saved policy');
