@@ -31,3 +31,7 @@ After a successful `Publish encrypted game` workflow on main, `live-smoke.yml` s
 Ranked release source: `716fcacd14ec`; pre-publication workflow: [46823654764](https://github.com/SolarEdgePS8/DruckerreiManager/actions/runs/46823654764). The initial next-mastery mapping error was caught and corrected before release. Public commit `134822678384` and private staging share Git blob `c2cf0740d886501e7c4b9eadc14d3e3687eaaa45`.
 
 Open scalability risk: [issue #4](https://github.com/SolarEdgePS8/DruckerreiManager/issues/4) tracks unbounded detailed order history versus the 1 MB cloud/import limit. Existing order history is deliberately not deleted; a lossless versioned archival design needs a long-run save regression. Old feature branches are retained rather than destructively rewritten.
+
+## Career specialisations
+
+The tree has 36 five-rank talents and 60 trophies. Each discipline has two new specialist talents. Buying both unlocks a selectable focus in the career screen. The current focus is shown in the main HUD. Switching is free, keeps purchased ranks, and replaces the previous focus effect. Shared ranks 1, 3 and 5 award three permanent mastery trophies per discipline. Existing saves start without a focus and retain their previous unlocks and rewards.

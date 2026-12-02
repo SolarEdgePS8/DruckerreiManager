@@ -26,9 +26,28 @@ const updated=JSON.parse(b(`
  JSON.stringify(readSave());
 `));
 const resumed=simulation(updated);
-resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,140);`);
+resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,180);`);
 const invalid=structuredClone(updated);invalid.skillRanks.lean=6;
 simulation(invalid)(`assert.equal(Career.progress().ranks,0);`);
 const overspent=structuredClone(updated);overspent.xp=0;
 simulation(overspent)(`assert.equal(Career.progress().ranks,0);`);
 console.log('PASS legacy ranks, rank costs, cap, prerequisites, real multipliers, trophy idempotence, save roundtrip and invalid rank rejection');
+
+const focusedSave=JSON.parse(resumed(`
+ const choose=id=>Career.decide('focus',id);
+ const stat=()=>Career.progress();
+ choose('production');assert.equal(readSave().focus,null);
+ for(const id of ['setup','inline-register','tool-care','preflight-specialist','proof-expert','workflow-architect','proof-routing','plate-batch'])
+  Career.decide('skill',id);
+ assert(Career.brief().trophies.find(t=>t.key==='mastery-specialist-production-1').earned);
+ const baseCapacity=Career.productionFactor(),approval=Career.studioBonus('approval'),unspent=stat().points;
+ choose('production');assert(Career.productionFactor()>baseCapacity);
+ choose('prepress');assert.equal(Career.productionFactor(),baseCapacity);assert(Career.studioBonus('approval')<approval);
+ choose('finance');assert.equal(readSave().focus,'prepress');assert.equal(stat().points,unspent);
+ for(const id of ['setup','maint','tool-care','inline-register'])
+  for(let n=0;n<5;n++)Career.decide('skill',id);
+ for(const tier of [1,2,3])assert(Career.brief().trophies.find(t=>t.key==='mastery-specialist-production-'+tier).earned);
+ JSON.stringify(readSave());
+`));
+simulation(focusedSave)(`assert(Career.resume());assert(Career.brief().focuses.find(f=>f.id==='prepress').active);`);
+console.log('PASS focus prerequisites, exclusive effects, free switching, three trophy tiers and persistence');
