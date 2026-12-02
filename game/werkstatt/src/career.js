@@ -63,7 +63,54 @@ const tr=(de,en)=>lang==="en"?en:de, num=n=>n.toLocaleString(lang==="en"?"en-GB"
 const mname=i=>tr(machineSpecs[i].name,["Flexo press","Digital press","Finishing"][i]);
 const jobname=j=>tr(j.name,({"Kaffee-Etiketten":"Coffee labels","Flaschenetiketten":"Bottle labels","Kleinauflage":"Short run","Pharmaetiketten":"Pharma labels","Rollenkonfektion":"Roll finishing","Schneiden & Wickeln":"Slitting & rewinding"})[j.name]||extraClients.find(c=>c[1]===j.name)?.[3]||j.name);
 const jobnameEN=j=>({"Kaffee-Etiketten":"Coffee labels","Flaschenetiketten":"Bottle labels","Kleinauflage":"Short run","Pharmaetiketten":"Pharma labels","Rollenkonfektion":"Roll finishing","Schneiden & Wickeln":"Slitting & rewinding"})[j.name]||extraClients.find(c=>c[1]===j.name)?.[3]||j.name;
-function initial(mode="normal"){return {v:VERSION,unified:true,...simDefaults(),mgmt:managementDefaults(mode),xp:0,xpSources:{orders:0,studio:0,management:0,projects:0,legacy:0},expansion:expansionDefaults(),skills:[],skillRanks:{},focus:null,keystone:null,keystoneDay:0,trophies:[],onTime:0,shift:1,lang:"de",cash:mode==="hardcore"?28000:mode==="hard"?36000:45000,day:1,rep:10,staff:4,done:0,revenue:0,costs:0,serial:0,machines:machineSpecs.map(()=>({level:1,condition:100})),offers:[],jobs:[],log:[{day:1,de:"Werk eröffnet.",en:"Factory opened."}]}}
+// Career-specific character: neutral migration, irreversible archetype, separate XP allocation.
+const CHARACTER_CLASSES=[
+ ['operator','Maschinenflüsterer','Press whisperer','Kapazität +18 %, Verschleiß −20 %, Vertrieb −8 %.','Capacity +18%, wear −20%, sales −8%.',{capacity:1.18,wear:.80,sales:.92}],
+ ['controller','Zahlenmensch','Numbers person','Material −16 %, Fixkosten −12 %, Zinsen −20 %, Kapazität −8 %.','Materials −16%, fixed costs −12%, interest −20%, capacity −8%.',{supplies:.84,fixed:.88,interest:.80,capacity:.92}],
+ ['leader','Menschenkenner','People leader','Personalaufwand −8 %, bessere Stimmung, Material +8 %.','Payroll −8%, better morale, materials +8%.',{payroll:.92,people:2,supplies:1.08}],
+ ['visionary','Digitalpionier','Digital pioneer','Prepress-Zeit −25 %, Ausschussfaktor −12 %, Fixkosten +12 %.','Prepress time −25%, waste factor −12%, fixed costs +12%.',{studio:.75,quality:.88,fixed:1.12}],
+ ['deal','Verhandlungstalent','Deal maker','Vertrieb +15 %, Material −8 %, Auditwert −5 Punkte.','Sales +15%, materials −8%, audit score −5 points.',{sales:1.15,supplies:.92,audit:-5}],
+ ['guardian','Qualitätswächter','Quality guardian','Auditwert +12, Ausschussfaktor −20 %, Kapazität −10 %.','Audit score +12, waste factor −20%, capacity −10%.',{audit:12,quality:.80,capacity:.90}]
+];
+const CHARACTER_STATS=[
+ ['engineering','Technik','Engineering','Je Rang: +3 % Kapazität, −4 % Verschleiß.','Per rank: +3% capacity, −4% wear.'],
+ ['finance','Finanzen','Finance','Je Rang: −3 % Material und Fixkosten, −5 % Zinsen.','Per rank: −3% materials and fixed costs, −5% interest.'],
+ ['leadership','Führung','Leadership','Je Rang: bessere Tagesentwicklung, −2 % Personalaufwand.','Per rank: better daily staff development, −2% payroll.'],
+ ['innovation','Innovation','Innovation','Je Rang: −4 % Prepress-Zeit, −3 % Ausschussfaktor.','Per rank: −4% prepress time, −3% waste factor.'],
+ ['negotiation','Verhandlung','Negotiation','Je Rang: +3 % Vertrieb, −4 % Krisenkosten.','Per rank: +3% sales, −4% crisis costs.'],
+ ['discipline','Disziplin','Discipline','Je Rang: +2 Auditpunkte, weniger Stress.','Per rank: +2 audit points, less stress.']
+];
+function characterDefaults(){return {v:1,classId:null,ranks:{},stress:0}}
+function characterBudget(xp){return Math.min(18,Math.floor(xp/500))}
+function normalizeCharacter(raw,xp){
+ if(raw===undefined)return characterDefaults();
+ if(!raw||raw.v!==1||!(raw.classId===null||CHARACTER_CLASSES.some(x=>x[0]===raw.classId))||!raw.ranks||typeof raw.ranks!=='object'||Array.isArray(raw.ranks)||!validInt(raw.stress,0,100))throw Error('Invalid character');
+ const ranks={};for(const [id,n] of Object.entries(raw.ranks)){if(!CHARACTER_STATS.some(x=>x[0]===id)||!validInt(n,1,5))throw Error('Invalid character rank');ranks[id]=n}
+ if(Object.values(ranks).reduce((a,b)=>a+b,0)>characterBudget(xp)||(!raw.classId&&(Object.keys(ranks).length||raw.stress)))throw Error('Invalid character allocation');
+ return {v:1,classId:raw.classId,ranks,stress:raw.stress};
+}
+function characterPoints(){return characterBudget(s.xp)-Object.values(s.character.ranks).reduce((a,b)=>a+b,0)}
+function characterFactors(){
+ const ch=s.character,r=ch.ranks,base=CHARACTER_CLASSES.find(x=>x[0]===ch.classId)?.[5]||{},rank=id=>r[id]||0;
+ const stress=ch.classId?Math.max(0,ch.stress-35)/65:0;
+ return {capacity:(base.capacity??1)*(1+.03*rank('engineering'))*(1-.18*stress),wear:(base.wear??1)*(1-.04*rank('engineering')),supplies:(base.supplies??1)*(1-.03*rank('finance')),fixed:(base.fixed??1)*(1-.03*rank('finance')),interest:(base.interest??1)*(1-.05*rank('finance')),payroll:(base.payroll??1)*(1-.02*rank('leadership')),people:(base.people??0)+rank('leadership'),studio:(base.studio??1)*(1-.04*rank('innovation'))*(1+.15*stress),quality:(base.quality??1)*(1-.03*rank('innovation'))*(1+.12*stress),sales:(base.sales??1)*(1+.03*rank('negotiation')),crisis:1-.04*rank('negotiation'),audit:(base.audit??0)+2*rank('discipline')-Math.round(6*stress)};
+}
+function characterBrief(){
+ const ch=s.character,f=characterFactors();return {classId:ch.classId,name:ch.classId?tr(...CHARACTER_CLASSES.find(x=>x[0]===ch.classId).slice(1,3)):tr('Noch nicht spezialisiert','Not specialised'),stress:ch.stress,points:characterPoints(),budget:characterBudget(s.xp),factors:f,classes:CHARACTER_CLASSES.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),enabled:!ch.classId&&!s.mgmt.fired})),stats:CHARACTER_STATS.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),rank:ch.ranks[id]||0,enabled:!!ch.classId&&characterPoints()>0&&(ch.ranks[id]||0)<5&&!s.mgmt.fired}))};
+}
+function characterAction(key){
+ const ch=s.character;if(s.mgmt.fired)return false;
+ if(key.startsWith('class-')){const id=key.slice(6),def=CHARACTER_CLASSES.find(x=>x[0]===id);if(!def||ch.classId)return false;ch.classId=id;note('Charakter gewählt: '+def[1],'Character selected: '+def[2]);return true}
+ if(key.startsWith('rank-')){const id=key.slice(5);if(!ch.classId||!CHARACTER_STATS.some(x=>x[0]===id)||characterPoints()<=0||(ch.ranks[id]||0)>=5)return false;ch.ranks[id]=(ch.ranks[id]||0)+1;return true}
+ return false;
+}
+function characterDay(busy,resting){
+ const ch=s.character;if(!ch.classId)return;const m=s.mgmt,discipline=ch.ranks.discipline||0;
+ ch.stress=bound(ch.stress+(resting?-12:busy?3:-5)+(m.overtime?4:0)+(m.crisis>=0?3:0)-discipline);
+ const people=characterFactors().people;
+ if(people){m.morale=bound(m.morale+Math.ceil(people/2));m.trust=bound(m.trust+Math.floor(people/2));m.fatigue=bound(m.fatigue-Math.ceil(people/2))}
+}
+function initial(mode="normal"){return {v:VERSION,unified:true,...simDefaults(),mgmt:managementDefaults(mode),character:characterDefaults(),xp:0,xpSources:{orders:0,studio:0,management:0,projects:0,legacy:0},expansion:expansionDefaults(),skills:[],skillRanks:{},focus:null,keystone:null,keystoneDay:0,trophies:[],onTime:0,shift:1,lang:"de",cash:mode==="hardcore"?28000:mode==="hard"?36000:45000,day:1,rep:10,staff:4,done:0,revenue:0,costs:0,serial:0,machines:machineSpecs.map(()=>({level:1,condition:100})),offers:[],jobs:[],log:[{day:1,de:"Werk eröffnet.",en:"Factory opened."}]}}
 let s=initial(), selected=0;
 const skillDefs=[
 ["lean","production",1,null,"Lean Production","Lean production","15 % mehr Kapazität","+15% capacity"],
@@ -247,7 +294,7 @@ function studioBonus(key){
  const stage=({preflight:bonus("preflight-specialist",.15),proof:bonus("proof-expert",.2)+bonus("proof-routing",.08),correct:bonus("proof-expert",.2),ctp:bonus("workflow-architect",.2)+bonus("plate-batch",.08),makeready:bonus("workflow-architect",.2)+linkedBonus("plate-logistics"),approval:bonus("workflow-architect",.2)+(s.focus==="prepress"?.1:0),dispatch:bonus("workflow-architect",.2)})[key]||0;
  if(key==="pay")return 1+linkedBonus("proof-contract")+(bonus("studio-commercial",.1))+reward("studioPay");
  if(key==="incident")return Math.max(.35,1-bonus('resilience',.25)-reward('incidentCost')-(exp().digital>=6?.10:0));
- return Math.max(.25,Math.min(1.25,1-stage-reward('studioSpeed')-digitalStage(key)-(['preflight','proof','correct','ctp','makeready','approval','dispatch'].includes(key)?advancedBonus('stage'):0)-advancedBonus(key)))*incidentFactor('prepress');
+ return Math.max(.25,Math.min(1.25,1-stage-reward('studioSpeed')-digitalStage(key)-(['preflight','proof','correct','ctp','makeready','approval','dispatch'].includes(key)?advancedBonus('stage'):0)-advancedBonus(key)))*incidentFactor('prepress')*characterFactors().studio;
 }
 const has=id=>rank(id)>0, points=()=>Math.floor(s.xp/100)-skillDefs.reduce((n,d)=>n+rankSpend(d,rank(d[0])),0);
 function requiredRank(r){return Math.min(3,Math.max(1,r))}
@@ -406,7 +453,7 @@ function normalize(raw){
  const rankState={skills,skillRanks};
  if(!validInt(xp,0,1e12)||skills.some(id=>!skillDefs.some(d=>d[0]===id))||skillDefs.some(d=>rankOf(rankState,d[0])&&!meetsPrerequisites(rankState,d,rankOf(rankState,d[0])-1))||skillDefs.reduce((n,d)=>n+rankSpend(d,rankOf(rankState,d[0])),0)>Math.floor(xp/100))throw Error("Invalid skills");
  const keystone=advancedById[raw.keystone]?.legend&&rankOf(rankState,raw.keystone)>0?raw.keystone:null;
- return {...initial(),...raw,keystone,keystoneDay:keystone&&validInt(raw.keystoneDay,0,raw.day)?raw.keystoneDay:0,unified:raw.unified===true,...normalizeSim(raw),expansion:normalizeExpansion(raw.expansion,raw.day),xp,xpSources:xpSources(raw.xpSources,xp),skills,skillRanks,focus:focusPaths.some(p=>p.id===raw.focus&&focusDepth(rankState,p)>0)?raw.focus:null,trophies:Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyDefs.some(d=>d[0]===id)))]:[],onTime:validInt(raw.onTime,0,raw.done)?raw.onTime:0,shift:raw.shift===2?2:1,lang:raw.lang==="en"?"en":"de",log:raw.log.slice(0,45).map(l=>typeof l==="string"?l.slice(0,400):{day:validInt(l?.day,1,1e7)?l.day:raw.day,de:String(l?.de||"").slice(0,400),en:String(l?.en||l?.de||"").slice(0,400)})};
+ return {...initial(),...raw,keystone,keystoneDay:keystone&&validInt(raw.keystoneDay,0,raw.day)?raw.keystoneDay:0,unified:raw.unified===true,...normalizeSim(raw),expansion:normalizeExpansion(raw.expansion,raw.day),character:normalizeCharacter(raw.character,xp),xp,xpSources:xpSources(raw.xpSources,xp),skills,skillRanks,focus:focusPaths.some(p=>p.id===raw.focus&&focusDepth(rankState,p)>0)?raw.focus:null,trophies:Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyDefs.some(d=>d[0]===id)))]:[],onTime:validInt(raw.onTime,0,raw.done)?raw.onTime:0,shift:raw.shift===2?2:1,lang:raw.lang==="en"?"en":"de",log:raw.log.slice(0,45).map(l=>typeof l==="string"?l.slice(0,400):{day:validInt(l?.day,1,1e7)?l.day:raw.day,de:String(l?.de||"").slice(0,400),en:String(l?.en||l?.de||"").slice(0,400)})};
 }
 // CEO simulation uses deterministic game-time events; no external services or paid APIs.
 function managementDefaults(mode="normal",day=1,done=0,revenue=0,costs=0){return {mode,morale:75,trust:75,fatigue:10,wage:1,overtime:false,rest:0,strike:0,quality:65,safety:65,environment:60,auditNext:day+(mode==="normal"?13:6),auditType:0,auditPass:0,auditFail:0,certificate:0,board:75,equity:0,rounds:0,boardNext:day+13,baseDone:done,baseRevenue:revenue,baseCosts:costs,misses:0,fired:false,crisis:-1,crisisDue:0,resolved:0,ignored:0,last:{},events:[]}}
@@ -416,13 +463,13 @@ function bound(n){return Math.max(0,Math.min(100,Math.round(n)))}
 function mgNote(de,en){s.mgmt.events.unshift({day:s.day,de,en});s.mgmt.events=s.mgmt.events.slice(0,16);note(de,en)}
 function safetyFactor(){return Math.max(.75,Math.min(1.1,1+(s.mgmt.safety-65)*.003))}
 function environmentFactor(){return Math.max(.85,Math.min(1.15,1+(60-s.mgmt.environment)*.002))}
-function inspectionFactor(){const cert=g?.sites?.length?Math.max(0,...g.sites.map(site=>livingSite(g,site)?.cert??0)):0;return Math.max(.65,Math.min(1.35,(1-.025*cert)*incidentFactor('quality')*(exp().digital>=2?1-.025-bonus('data-quality',.04):1)*(1+(65-s.mgmt.quality)*.004+Math.max(0,s.mgmt.fatigue-25)*.0015)*(1-bonus('inline-register',.06)-(bonus('precision',.08))-reward('quality')-advancedBonus('quality'))))}
+function inspectionFactor(){const cert=g?.sites?.length?Math.max(0,...g.sites.map(site=>livingSite(g,site)?.cert??0)):0;return Math.max(.65,Math.min(1.35,(1-.025*cert)*incidentFactor('quality')*(exp().digital>=2?1-.025-bonus('data-quality',.04):1)*(1+(65-s.mgmt.quality)*.004+Math.max(0,s.mgmt.fatigue-25)*.0015)*(1-bonus('inline-register',.06)-(bonus('precision',.08))-reward('quality')-advancedBonus('quality'))*characterFactors().quality))}
 function brandFactor(){return Math.max(.82,Math.min(1.2,1+(s.rep-50)*.002+s.mgmt.certificate*.01))}
-function marketFactor(){return incidentFactor('sales')*(exp().campaignUntil>=s.day?1.03+bonus('market-master',.04):1)*brandFactor()*(1+s.marketing*.04+(bonus('sales',.15))+(bonus('market',.1)))}
+function marketFactor(){return incidentFactor('sales')*(exp().campaignUntil>=s.day?1.03+bonus('market-master',.04):1)*brandFactor()*(1+s.marketing*.04+(bonus('sales',.15))+(bonus('market',.1)))*characterFactors().sales}
 function shopReputation(delta){for(const site of g?.sites||[])if(site.shop)site.shop.reputation=Math.max(65,Math.min(120,(site.shop.reputation??100)+delta))}
-function managementCapacity(){const m=s.mgmt;if(m.fired)return .01;return difficulty().cap*(m.strike?.2:1)*(m.rest?.5:1)*(m.overtime?1.18:1)*(1-Math.max(0,m.fatigue-25)*.004)*(1-Math.max(0,50-m.morale)*.004)*(m.crisis===1?.75:m.crisis===4?.8:1)*safetyFactor()}
+function managementCapacity(){const m=s.mgmt;if(m.fired)return .01;return difficulty().cap*(m.strike?.2:1)*(m.rest?.5:1)*(m.overtime?1.18:1)*(1-Math.max(0,m.fatigue-25)*.004)*(1-Math.max(0,50-m.morale)*.004)*(m.crisis===1?.75:m.crisis===4?.8:1)*safetyFactor()*characterFactors().capacity}
 function managementOverhead(){const m=s.mgmt;return difficulty().cost*(1+(m.wage-1)*.07)*(m.overtime?1.12:1)*(m.crisis===2?1.2:1)*environmentFactor()}
-function auditScore(type){const m=s.mgmt;return bound([m.quality,m.safety,m.environment][type]+Math.round(advancedBonus('audit'))+Math.round(bonus("peer-review",6))+(s.focus==="management"?8:0)+(Math.round(bonus("qa",12)))+(type===1?Math.round(bonus("safety",8)):0)-Math.floor(m.fatigue/12))}
+function auditScore(type){const m=s.mgmt;return bound([m.quality,m.safety,m.environment][type]+Math.round(advancedBonus('audit'))+Math.round(bonus("peer-review",6))+(s.focus==="management"?8:0)+(Math.round(bonus("qa",12)))+(type===1?Math.round(bonus("safety",8)):0)-Math.floor(m.fatigue/12)+characterFactors().audit)}
 function auditLabel(type){return [["Qualitätsaudit","Quality audit"],["Arbeitssicherheitsaudit","Safety audit"],["Umweltaudit","Environmental audit"]][type]}
 function managementCharge(n){s.cash-=n;s.costs+=n;s.dayCosts+=n}
 function runAudit(){const m=s.mgmt,kind=m.auditType,score=auditScore(kind),pass=score>=difficulty().audit;m.auditType=(kind+1)%3;m.auditNext=s.day+difficulty().period;
@@ -430,14 +477,15 @@ function runAudit(){const m=s.mgmt,kind=m.auditType,score=auditScore(kind),pass=
  else{m.auditFail++;m.certificate=Math.max(0,m.certificate-1);m.board=bound(m.board-12);s.rep=bound(s.rep-6);shopReputation(-4);managementCharge(1500*(1+difficulty().pressure));mgNote(auditLabel(kind)[0]+" nicht bestanden ("+score+")",auditLabel(kind)[1]+" failed ("+score+")")}return pass}
 function crisisCatalog(){return [
 ["Kundenreklamation","Customer complaint",2200,4500,5],["Maschinenstörung","Machine disruption",1800,3900,3],["Energieversorger erhöht Preise","Energy supplier price increase",1300,3000,2],["Sicherheitsvorfall","Safety incident",2400,5000,6],["Lieferantenengpass","Supplier shortage",1600,3400,4],["Datenschutzvorfall","Data protection incident",2000,4200,5]]}
-function crisisCost(){const m=s.mgmt;return m.crisis<0?0:Math.round(crisisCatalog()[m.crisis][2]*(1+difficulty().pressure*.25)*(1-bonus("crisis",0.25))*advancedFactor('crisis'))}
+function crisisCost(){const m=s.mgmt;return m.crisis<0?0:Math.round(crisisCatalog()[m.crisis][2]*(1+difficulty().pressure*.25)*(1-bonus("crisis",0.25))*advancedFactor('crisis')*characterFactors().crisis)}
 function settleCrisis(active){const m=s.mgmt;if(m.crisis<0)return false;const c=crisisCatalog()[m.crisis];if(active){if(!spend(crisisCost()))return false;m.resolved++;m.board=bound(m.board+3);if(m.crisis===3)m.safety=bound(m.safety+8);if(m.crisis===0){m.quality=bound(m.quality+8);shopReputation(2)}mgNote("Krise gelöst: "+c[0],"Crisis resolved: "+c[1])}else{m.ignored++;managementCharge(c[3]*(1+difficulty().pressure));s.rep=bound(s.rep-c[4]);m.board=bound(m.board-8);mgNote("Krisenfolgen: "+c[0],"Crisis consequences: "+c[1])}m.crisis=-1;m.crisisDue=0;return true}
 function managementDay(produced){const m=s.mgmt,d=difficulty(),workshops=s.workshop?.sites||[],busy=produced||s.dayRevenue>0||workshops.some(site=>site.shop?.jobs?.some(job=>!['paid','cancelled'].includes(job.phase)));
- if(m.rest)m.rest=0;if(m.strike)m.strike--;
+ const characterRest=Boolean(m.rest);if(m.rest)m.rest=0;if(m.strike)m.strike--;
  const shiftCount=new Set(workshops.flatMap(site=>site.people.map(person=>person.shift||'legacy'))).size;
  const shiftLoad=Math.min(7,2+Math.max(0,shiftCount-1)*2);
  const load=(busy?shiftLoad-Math.round(bonus("shift-relief",2)): -4)+(m.crisis===3?4:0)+(m.overtime?6:0)+d.pressure-(Math.round(bonus("union",2)))-(Math.round(bonus("safety",2)));
  m.fatigue=bound(m.fatigue+load-Math.round(bonus('wellbeing',2)+advancedBonus('fatigue')));m.morale=bound(m.morale+(m.wage-1)*2-(m.fatigue>55?3:0)-(m.overtime?2:0)+(busy?0:1));m.trust=bound(m.trust+(m.wage>=2?1:0)-(m.fatigue>65?3:0)-(m.overtime?1:0)+(Math.round(bonus("union",1))));
+ characterDay(busy,characterRest);
  if(s.day>=7&&m.trust<=25&&m.strike===0){m.strike=2+d.pressure%2;m.trust=bound(m.trust+10);mgNote("Betriebsrat ruft zum Streik auf – Kapazität -80 %.","Council calls a strike – capacity -80%.")}
  if(s.day>=7&&s.day%7===0){m.quality=bound(m.quality-(m.fatigue>50?4:1));m.safety=bound(m.safety-(m.fatigue>60?5:1));m.environment=bound(m.environment+(s.efficiency>=3?1:-1))}
  if(s.day>=m.auditNext)runAudit();
@@ -714,6 +762,7 @@ function resume(){
 function decide(group,key){
  if(!g||g.founding||g.careerEnded)return;
  collect();const before=g.cash;
+ if(group==='character'){if(characterAction(key))checkpoint();return;}
  if(group==='keystone'){if(activateKeystone(key))checkpoint();return;}
  if(group==='industry'){if(expansionAction(key))checkpoint();return;}
  const ok=group==='focus'?setFocus(key):group==='skill'?unlock(key):group==='ceo'?ceoAction(key):businessAction(key);
@@ -746,9 +795,9 @@ return {bind,checkpoint,resume,accounts,decide,decodeImport,storageStatus,dayPas
  brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
- cardFunding,cardAvailable,networkTravel,rivalFactor:()=>Math.max(.85,1-.015*rank('rival-watch')-(exp().campaignUntil>=s.day?.04:0)),quoteHeadroom:()=>bonus('tender-pro',.02)+advancedBonus('quote'),advancedBonus,advancedFactor,
- costFactor(type){return advancedFactor(type)*expansionCost(type)*(type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05)-linkedBonus('ink-recovery'):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
+ characterBrief,cardFunding,cardAvailable,networkTravel,rivalFactor:()=>Math.max(.85,1-.015*rank('rival-watch')-(exp().campaignUntil>=s.day?.04:0)),quoteHeadroom:()=>bonus('tender-pro',.02)+advancedBonus('quote'),advancedBonus,advancedFactor,
+ costFactor(type){return (['supplies','fixed','interest','payroll'].includes(type)?characterFactors()[type]:1)*advancedFactor(type)*expansionCost(type)*(type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05)-linkedBonus('ink-recovery'):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
  salesFactor(){return marketFactor()*(1+advancedBonus('sales')+(bonus('margin',.1))+reward('sales')+(s.focus==='finance'?.06:0));},
- orderExperience,marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang,wearFactor:()=>Math.max(.4,1-bonus('maint',.2)-bonus('tool-care',.08)-advancedBonus('wear')-(exp().digital>=5?.08:0)),progress
+ orderExperience,marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang,wearFactor:()=>Math.max(.4,(1-bonus('maint',.2)-bonus('tool-care',.08)-advancedBonus('wear')-(exp().digital>=5?.08:0))*characterFactors().wear),progress
 };
 })();
