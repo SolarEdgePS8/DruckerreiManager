@@ -1418,7 +1418,8 @@ function orderTick(g,site,dt,closed=false) {
       const task=job.task;
       const pressWasStopped=['makeready','print'].includes(task.key)&&stoppedAtStart.has(job.press);
       const outside=['partner','outsource','approval','discount'].includes(task.key)||task.key==='correct'&&customerCorrection(job);
-      const blocked=closed?!outside:pressWasStopped||orderTaskBlock(g,site,job);
+      const emergency=typeof Career==='undefined'?'':Career.disasterBlocked(site,task.key);
+      const blocked=emergency||(closed?!outside:pressWasStopped||orderTaskBlock(g,site,job));
       if(blocked){task.end+=dt;task.start+=dt;}
       else {
         if(task.run)updatePrintProgress(job,Math.max(0,Math.min(1,(g.t-task.start)/(task.end-task.start))));
