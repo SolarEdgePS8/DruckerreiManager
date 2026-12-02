@@ -9,7 +9,15 @@ Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsr
 Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral- und Werkguthaben sowie die Kredite zusammengeführt. Laufende Demo-Aufträge gehen mit Restmenge, Termin und vereinbartem Preis in die Auftragsliste. Druckmaschinen, Ausbaustufen, Personal, Fähigkeiten und Trophäen werden übernommen. Die Kennzeichnung im gespeicherten Stand verhindert eine zweite Gutschrift. Lokale Speicherplätze des eigenständigen ZIP-Spiels sind im Profildialog auswählbar.
 
 
-## Alpha 0.7.0 — CEO & Industrial Management
+## Ranked career / masteries
+
+Current source: native workshop modules, not a second game. 28 talents across production, finance, management and prepress, each with five ranks (140 purchases); 48 trophies, including five three-tier mastery families. One skill point per 100 XP. Rank one keeps the original costs/effects; subsequent ranks add 15% of the base effect and require increasing investment and prerequisites. Career level, XP, unspent points and mastery progress are available in the factory HUD and dedicated career screen. The existing save version remains 1, with automatic rank-one migration for previously unlocked talents.
+
+- Tests: `node tests/progression.mjs`, `node tests/modes.mjs`, smoke, tycoon, CEO, cloud client, encrypted browser acceptance.
+- [Progression architecture and deployment](docs/native-progression-release.md).
+- Known long-run limitation: the original detailed paid/cancelled order archive and generated templates accumulate, while cloud/import saves are limited to 1 MB. Do not silently discard player records. A durable archival design and long-run size regression are required before guaranteeing thousand-order cloud careers.
+
+## Alpha 0.7.0 — CEO & Industrial Management (historical)
 
 - Three new-game difficulty settings: Normal (45k start), Manager (36k, higher costs and lower production capacity), Hardcore (28k, highest costs, lowest production capacity, stricter audits and CEO reviews, dismissal after three missed reviews or board confidence ≤10 at review). Difficulty, staffing morale, fatigue, strikes, safety and unlocked skills affect the ZIP game’s actual material buying, printing, finishing, shipping and prepress work. Quality audits and fatigue change inspection waste; reputation and certifications affect job quotes and market sales; environmental status affects utility costs. Difficulty changes require confirmed new career and disconnect automatic cloud sync.
 - Staff morale, council trust, fatigue, wage policy, overtime, recovery days, layoffs with severance, negotiations and strikes; production and overhead respond to these decisions.
