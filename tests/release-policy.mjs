@@ -36,6 +36,7 @@ validateMergeEvidence(open);count++;console.log('PASS reviewed open PR preflight
 open.pr.base.ref='other';let wrongBase=false;try{validateMergeEvidence(open)}catch{wrongBase=true}if(!wrongBase)throw Error('Merge to unexpected base accepted');count++;console.log('PASS reject unexpected merge target');
 const manual=f=>{for(const w of REQUIRED_WORKFLOWS){const r=f.runs[w][0];r.event='workflow_dispatch';r.head_branch=f.pr.head.ref;r.head_repository={full_name:repo};r.repository={full_name:repo};r.pull_requests=[];}};
 pass('exact-head manual dispatch fallback',manual);
+pass('repository names returned as strings',f=>{manual(f);for(const w of REQUIRED_WORKFLOWS){f.runs[w][0].head_repository=repo;f.runs[w][0].repository=repo;}});
 fail('manual run from other branch',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_branch='main'});
 fail('manual run from other repository',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_repository.full_name='other/repo'});
 fail('manual run for old SHA',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_sha=sha('e')});

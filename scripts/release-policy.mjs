@@ -4,6 +4,7 @@ export const REQUIRED_WORKFLOWS = [
 ];
 export const REVIEWERS = ['solaredgeps8', 'epitonius-coder'];
 const login = value => String(value || '').toLowerCase();
+const repoName = value => login(typeof value==='string'?value:value?.full_name);
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
 export function validateReleaseEvidence({repo, source, currentMain, pr, headTree, sourceTree, previousMain, reviews, runs, artifacts}) {
   ensure(/^[a-f0-9]{40}$/.test(source || '') && source === currentMain, 'Release source must be current main SHA');
@@ -20,7 +21,7 @@ export function latestEvidenceRun({repo,pr,previousMain,runs,workflow}) {
   return (runs[workflow] || []).filter(run =>
     run.path === '.github/workflows/' + workflow && run.head_sha === head &&
     (run.event === 'pull_request' && run.pull_requests?.some(p=>p.number===pr.number&&p.head?.sha===head&&p.base?.ref==='main'&&p.base?.sha===previousMain) ||
-     run.event === 'workflow_dispatch' && run.head_branch===pr.head.ref && login(run.head_repository?.full_name)===login(repo) && login(run.repository?.full_name)===login(repo))
+     run.event === 'workflow_dispatch' && run.head_branch===pr.head.ref && repoName(run.head_repository)===login(repo) && repoName(run.repository)===login(repo))
   ).sort((a,b)=>b.run_number-a.run_number||b.run_attempt-a.run_attempt||b.id-a.id)[0];
 }
 export function validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts}) {

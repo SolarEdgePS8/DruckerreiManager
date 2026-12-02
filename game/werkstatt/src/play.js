@@ -874,7 +874,10 @@ el('journey-nav').addEventListener('pointerdown',event=>{
   if(!button||button.disabled)return;
   journeyPointerScroll={owner:g,index:journeyIndex,y:window.scrollY};
   // Native pointer focus must not scroll the sticky history controls into the page.
-  event.preventDefault();button.focus({preventScroll:true});
+  event.preventDefault();
+  // Touch navigation does not need programmatic focus: mobile browsers can pan the
+  // viewport to the focused sticky control even when preventScroll is requested.
+  if(event.pointerType!=='touch')button.focus({preventScroll:true});
 });
 el('journey-nav').addEventListener('pointercancel',()=>{journeyPointerScroll=null;});
 for(const type of ['wheel','pointerdown','keydown'])window.addEventListener(type,()=>{journeyScrollToken++;journeyPointerScroll=null;},{passive:true,capture:true});
