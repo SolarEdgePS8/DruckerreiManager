@@ -26,7 +26,7 @@ const updated=JSON.parse(b(`
  JSON.stringify(readSave());
 `));
 const resumed=simulation(updated);
-resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,180);`);
+resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,200);`);
 const invalid=structuredClone(updated);invalid.skillRanks.lean=6;
 simulation(invalid)(`assert.equal(Career.progress().ranks,0);`);
 const overspent=structuredClone(updated);overspent.xp=0;
@@ -51,3 +51,29 @@ const focusedSave=JSON.parse(resumed(`
 `));
 simulation(focusedSave)(`assert(Career.resume());assert(Career.brief().focuses.find(f=>f.id==='prepress').active);`);
 console.log('PASS focus prerequisites, exclusive effects, free switching, three trophy tiers and persistence');
+
+const hybrid=simulation(focusedSave);
+const linkedSave=JSON.parse(hybrid(`
+ assert(Career.resume());
+ const spend=(id)=>Career.decide('skill',id);
+ const node=id=>Career.brief().skills.find(skill=>skill.key===id);
+ const challenge=id=>Career.brief().trophies.find(trophy=>trophy.key===id);
+ spend('ink-recovery');assert.equal(node('ink-recovery').rank,0);
+ const pressTime=Career.studioBonus('makeready');
+ spend('plate-logistics');assert.equal(node('plate-logistics').rank,1);
+ assert(Math.abs(pressTime-Career.studioBonus('makeready')-.06)<1e-8);
+ spend('plate-logistics');assert.equal(node('plate-logistics').rank,1);
+ Career.decide('focus','production');assert.equal(node('plate-logistics').link.percent,7.5);
+ assert(Math.abs(pressTime-Career.studioBonus('makeready')-.085)<1e-8);
+ const first=challenge('challenge-plate-logistics-1');
+ assert(first.earned);assert.equal(first.challenge.target,5);
+ assert.equal(challenge('challenge-plate-logistics-3').earned,false);
+ spend('buy');spend('ink-pooling');
+ const supplies=Career.costFactor('supplies');spend('ink-recovery');assert(Career.costFactor('supplies')<supplies);
+ assert.equal(challenge('challenge-ink-recovery-1').earned,false);
+ JSON.stringify(readSave());
+`));
+simulation(linkedSave)(`assert(Career.resume());assert(Career.brief().skills.find(a=>a.key==='plate-logistics').link.boosted);`);
+const invalidHybrid=structuredClone(linkedSave);invalidHybrid.skillRanks['plate-logistics']=2;
+simulation(invalidHybrid)(`assert.equal(Career.progress().ranks,0);`);
+console.log('PASS cross-discipline prerequisites, matching focus, applied modifiers, dual trophy targets and save validation');

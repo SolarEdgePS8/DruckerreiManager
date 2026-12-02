@@ -102,6 +102,25 @@ const focusPaths=[
  {id:'management',de:'Auditführung',en:'Audit leadership',effectDE:'8 zusätzliche Punkte Auditbereitschaft',effectEN:'8 extra audit readiness points',pair:['shift-relief','peer-review'],reward:'quality'},
  {id:'prepress',de:'Schnellfreigabe',en:'Fast approval',effectDE:'10 % kürzere Freigabezeit',effectEN:'10% shorter approval time',pair:['proof-routing','plate-batch'],reward:'studioPay'}
 ];
+const linkedTalents=[
+ {id:'plate-logistics',group:'production',parents:['setup','plate-batch'],de:'Druckformlogistik',en:'Plate logistics',base:5,effect:['kürzere Rüstzeit in der Vorstufe','shorter prepress makeready'],metric:['Studioprojekte','studio commissions'],value:x=>studioSites(x).reduce((n,a)=>n+a.completed,0),goals:[5,25,100],reward:'studioSpeed'},
+ {id:'ink-recovery',group:'finance',parents:['ink-pooling','inline-register'],de:'Farbrückgewinnung',en:'Ink recovery',base:4,effect:['weniger Materialkosten','lower supply costs'],metric:['gelieferte Aufträge','delivered orders'],value:x=>x.done,goals:[10,50,200],reward:'capacity'},
+ {id:'shift-academy',group:'management',parents:['coach','tool-care'],de:'Werkstattakademie',en:'Workshop academy',base:8,effect:['weniger Schulungskosten','lower training costs'],metric:['bestandene Audits','passed audits'],value:x=>x.mgmt.auditPass,goals:[1,5,20],reward:'quality'},
+ {id:'proof-contract',group:'prepress',parents:['proof-routing','margin'],de:'Farbverbindlicher Kontraktproof',en:'Contract proofing',base:5,effect:['höheres Studiohonorar','higher studio fees'],metric:['pünktliche Studioprojekte','on-time studio commissions'],value:x=>studioSites(x).reduce((n,a)=>n+a.completed-a.late,0),goals:[3,20,75],reward:'studioPay'}
+];
+const linksById=Object.fromEntries(linkedTalents.map(link=>[link.id,link]));
+for(const link of linkedTalents){
+ skillDefs.push([link.id,link.group,3,link.parents[0],link.de,link.en,link.base+' % '+link.effect[0],link.base+'% '+link.effect[1]]);
+}
+function linkedBonus(id){
+ const link=linksById[id];
+ return bonus(id,link.base/100)*(s.focus===link.group?1.5:1);
+}
+function meetsPrerequisites(state,def,currentRank){
+ const link=linksById[def[0]];
+ if(link)return link.parents.every(id=>rankOf(state,id)>=currentRank+1);
+ return !def[3]||rankOf(state,def[3])>=requiredRank(currentRank);
+}
 function focusDepth(state,path){return Math.min(...path.pair.map(id=>rankOf(state,id)))}
 function setFocus(id){
  const path=focusPaths.find(p=>p.id===id);
@@ -139,16 +158,34 @@ for(const m of milestones)for(const [j,target] of m.targets.entries()){
 }
 const trophyRewards={"studio-punctual":["studioPay",.03],"studio-rescue":["incidentCost",.05],"native-expert":["studioSpeed",.05],"delivery25":["sales",.03],"auditmaster":["quality",.03],"plant-network":["capacity",.03]};
 for(const [key,m] of Object.entries(milestoneMeta))trophyRewards[key]=[m.reward,m.tier*.01];
+const challengesById={};
+for(const link of linkedTalents){
+ for(const [index,neededRank] of [1,3,5].entries()){
+  const id='challenge-'+link.id+'-'+neededRank,target=link.goals[index],tier=['I','II','III'][index];
+  challengesById[id]={link,neededRank,target};
+  trophyDefs.push([id,link.de+' '+tier,link.en+' '+tier,
+   'Talent auf Rang '+neededRank+' und '+target+' '+link.metric[0],
+   'Talent rank '+neededRank+' and '+target+' '+link.metric[1],
+   state=>rankOf(state,link.id)>=neededRank&&link.value(state)>=target]);
+  trophyRewards[id]=[link.reward,(index+1)*.01];
+ }
+}
+function challengeProgress(id){
+ const challenge=challengesById[id];
+ if(!challenge)return null;
+ const {link,neededRank,target}=challenge;
+ return {rank:rank(link.id),neededRank,target,value:link.value(s),metric:tr(...link.metric)};
+}
 function reward(key){return Object.entries(trophyRewards).reduce((n,[id,[kind,value]])=>n+(kind===key&&s.trophies.includes(id)?value:0),0)}
 function studioBonus(key){
- const stage=({preflight:bonus("preflight-specialist",.15),proof:bonus("proof-expert",.2)+bonus("proof-routing",.08),correct:bonus("proof-expert",.2),ctp:bonus("workflow-architect",.2)+bonus("plate-batch",.08),makeready:bonus("workflow-architect",.2),approval:bonus("workflow-architect",.2)+(s.focus==="prepress"?.1:0),dispatch:bonus("workflow-architect",.2)})[key]||0;
- if(key==="pay")return 1+(bonus("studio-commercial",.1))+reward("studioPay");
+ const stage=({preflight:bonus("preflight-specialist",.15),proof:bonus("proof-expert",.2)+bonus("proof-routing",.08),correct:bonus("proof-expert",.2),ctp:bonus("workflow-architect",.2)+bonus("plate-batch",.08),makeready:bonus("workflow-architect",.2)+linkedBonus("plate-logistics"),approval:bonus("workflow-architect",.2)+(s.focus==="prepress"?.1:0),dispatch:bonus("workflow-architect",.2)})[key]||0;
+ if(key==="pay")return 1+linkedBonus("proof-contract")+(bonus("studio-commercial",.1))+reward("studioPay");
  if(key==="incident")return 1-(bonus("resilience",.25))-reward("incidentCost");
  return 1-stage-reward("studioSpeed");
 }
 const has=id=>rank(id)>0, points=()=>Math.floor(s.xp/100)-skillDefs.reduce((n,d)=>n+rankSpend(d,rank(d[0])),0);
 function requiredRank(r){return Math.min(3,Math.max(1,r))}
-function canRank(d){const r=rank(d[0]);return !s.mgmt.fired&&r<MAX_RANK&&points()>=rankCost(d,r)&&(!d[3]||rank(d[3])>=requiredRank(r))}
+function canRank(d){const r=rank(d[0]);return !s.mgmt.fired&&r<MAX_RANK&&points()>=rankCost(d,r)&&meetsPrerequisites(s,d,r)}
 function skillDepth(d){let depth=0,prior=d[3];while(prior){depth++;prior=skillDefs.find(x=>x[0]===prior)?.[3]}return depth}
 function milestoneProgress(key){const m=milestoneMeta[key];if(!m)return null;return {family:m.family,tier:m.tier,value:m.value(s),target:m.target,metric:tr(m.metricDE,m.metricEN)}}
 function progress(){const level=levelInfo(s),ranks=totalRanks(s),next=Object.keys(milestoneMeta).filter(k=>!s.trophies.includes(k)).map(k=>({key:k,...milestoneProgress(k)})).sort((a,b)=>b.value/b.target-a.value/a.target)[0]||null;const active=focusPaths.find(p=>p.id===s.focus);return {...level,focusName:active?tr(active.de,active.en):null,xp:s.xp,points:points(),owned:s.skills.length,skills:skillDefs.length,ranks,maxRanks:skillDefs.length*MAX_RANK,earned:s.trophies.length,trophies:trophyDefs.length,next};}
@@ -164,7 +201,7 @@ function normalize(raw){
  if(typeof inputRanks!=='object'||Array.isArray(inputRanks)||Object.entries(inputRanks).some(([id,r])=>!skills.includes(id)||!validInt(r,1,MAX_RANK)))throw Error("Invalid skill ranks");
  const skillRanks=Object.fromEntries(skills.map(id=>[id,inputRanks[id]??1]));
  const rankState={skills,skillRanks};
- if(!validInt(xp,0,1e12)||skills.some(id=>!skillDefs.some(d=>d[0]===id))||skillDefs.some(d=>rankOf(rankState,d[0])&&d[3]&&rankOf(rankState,d[3])<requiredRank(rankOf(rankState,d[0])-1))||skillDefs.reduce((n,d)=>n+rankSpend(d,rankOf(rankState,d[0])),0)>Math.floor(xp/100))throw Error("Invalid skills");
+ if(!validInt(xp,0,1e12)||skills.some(id=>!skillDefs.some(d=>d[0]===id))||skillDefs.some(d=>rankOf(rankState,d[0])&&!meetsPrerequisites(rankState,d,rankOf(rankState,d[0])-1))||skillDefs.reduce((n,d)=>n+rankSpend(d,rankOf(rankState,d[0])),0)>Math.floor(xp/100))throw Error("Invalid skills");
  return {...initial(),...raw,unified:raw.unified===true,...normalizeSim(raw),xp,skills,skillRanks,focus:focusPaths.some(p=>p.id===raw.focus&&focusDepth(rankState,p)>0)?raw.focus:null,trophies:Array.isArray(raw.trophies)?[...new Set(raw.trophies.filter(id=>trophyDefs.some(d=>d[0]===id)))]:[],onTime:validInt(raw.onTime,0,raw.done)?raw.onTime:0,shift:raw.shift===2?2:1,lang:raw.lang==="en"?"en":"de",log:raw.log.slice(0,45).map(l=>typeof l==="string"?l.slice(0,400):{day:validInt(l?.day,1,1e7)?l.day:raw.day,de:String(l?.de||"").slice(0,400),en:String(l?.en||l?.de||"").slice(0,400)})};
 }
 // CEO simulation uses deterministic game-time events; no external services or paid APIs.
@@ -275,7 +312,7 @@ function note(de,en=de){s.log.unshift({day:s.day,de,en});s.log=s.log.slice(0,45)
 function notify(msg){const el=$("toast");el.textContent=msg;el.hidden=false;if(typeof setTimeout==="function"){clearTimeout(notify.timer);notify.timer=setTimeout(()=>el.hidden=true,3200)}}
 function unlock(id){const d=skillDefs.find(x=>x[0]===id);if(!d||!canRank(d))return false;const r=rank(id)+1;if(r===1)s.skills.push(id);s.skillRanks??={};s.skillRanks[id]=r;note("Skill: "+d[4]+" · Rang "+r,"Skill: "+d[5]+" · Rank "+r);notify(tr(d[4]+" · Rang "+r,d[5]+" · Rank "+r));return true}
 function achievements(){for(const t of trophyDefs)if(!s.trophies.includes(t[0])&&t[5](s)){s.trophies.push(t[0]);note("Trophäe: "+t[1],"Trophy: "+t[2]);notify(tr("Trophäe: "+t[1],"Trophy: "+t[2]))}}
-function material(j){return Math.round(j.cost*(1-bonus("buy",0.09999999999999998)-bonus("ink-pooling",.05)))}
+function material(j){return Math.round(j.cost*(1-bonus("buy",0.09999999999999998)-bonus("ink-pooling",.05)-linkedBonus("ink-recovery")))}
 function overhead(){return Math.round(managementOverhead()*(450+s.staff*165)*(1-bonus("cost",0.15000000000000002))*(s.shift===2?1.55:1)*(1-s.efficiency*.04)*(1-bonus("energy",0.09999999999999998))*(s.event<0?1:eventDefs[s.event][3]/100))}
 function hireprice(){return Math.round(1400*(1-bonus("people",.15)))}
 function status(de,en){$("savestatus").textContent=tr(de,en)}
@@ -294,7 +331,7 @@ function businessAction(action){if(s.mgmt.fired)return false;if(s.cash<0&&action
  else if(action==="energy"&&s.efficiency<5&&spend(2500*(s.efficiency+1))){s.efficiency++;note("Energieeffizienz verbessert","Energy efficiency improved")}
  else return false;return true
 }
-function trainingCost(){return Math.round(1500*(s.training+1)*(1-bonus("coach",0.25)))}
+function trainingCost(){return Math.round(1500*(s.training+1)*(1-bonus("coach",0.25)-linkedBonus("shift-academy")))}
 function workshopTotals(w) {
  const jobs=w?.sites.flatMap(site=>site.shop.jobs)||[];
  const amounts=Object.entries(w?.total||{}).filter(([key])=>!["loan","repay","equity"].includes(key));
@@ -315,8 +352,8 @@ function operationsBrief(){
  cash:s.cash,day:s.day,trust:s.mgmt.trust,board:s.mgmt.board,xp:s.xp,points:points(),rate:rate(),
  actions:actions.map(([key,label])=>({key,label,cost:ceoPrice(key),enabled:ceoAllowed(key)})),
  focuses:focusPaths.map(p=>({id:p.id,name:tr(p.de,p.en),effect:tr(p.effectDE,p.effectEN),pair:p.pair,active:s.focus===p.id,available:focusDepth(s,p)>0})),
- skills:skillDefs.map(d=>{const [key,group,cost,prior,label,en,effect,effectEn]=d,r=rank(key);return {key,group,cost:r===MAX_RANK?0:rankCost(d,r),prior,required:requiredRank(r),rank:r,maxRank:MAX_RANK,depth:skillDepth(d),strength:strength(key),label:tr(label,en),effect:tr(effect,effectEn),owned:r>0,enabled:canRank(d)}}),
- trophies:trophyDefs.map(([key,label,en,goal,goalEn])=>({key,label:tr(label,en),goal:tr(goal,goalEn),earned:s.trophies.includes(key),reward:trophyRewards[key]||null,progress:milestoneProgress(key)}))};
+ skills:skillDefs.map(d=>{const [key,group,cost,prior,label,en,effect,effectEn]=d,r=rank(key);return {key,group,cost:r===MAX_RANK?0:rankCost(d,r),prior,link:linksById[key]?{parents:linksById[key].parents,boosted:s.focus===group,percent:Number((100*linkedBonus(key)).toFixed(2)),unit:tr(...linksById[key].effect)}:null,required:linksById[key]?Math.min(r+1,MAX_RANK):requiredRank(r),rank:r,maxRank:MAX_RANK,depth:skillDepth(d),strength:strength(key),label:tr(label,en),effect:tr(effect,effectEn),owned:r>0,enabled:canRank(d)}}),
+ trophies:trophyDefs.map(([key,label,en,goal,goalEn])=>({key,label:tr(label,en),goal:tr(goal,goalEn),challenge:challengeProgress(key),earned:s.trophies.includes(key),reward:trophyRewards[key]||null,progress:milestoneProgress(key)}))};
 }
 function validateWorkshop(w){
  if(w==null)return;
@@ -450,7 +487,7 @@ return {bind,checkpoint,resume,accounts,decide,dayPassed:collect,
  brief(){collect();const d=operationsBrief();d.rate=rate();return d;},
  calendar(w){return sameDay(w.t)+(s.dayOffset||0);},
  setMode(mode){if(!s.workshop&&['normal','hard','hardcore'].includes(mode))s.mgmt=managementDefaults(mode);},
- costFactor(type){return (type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
+ costFactor(type){return (type==='interest'?1-bonus('risk',.5):1)*(type==='hiring'?1-bonus('people',.15):1)*(type==='supplies'?1-bonus('buy',.1)-bonus('ink-pooling',.05)-linkedBonus('ink-recovery'):1)*(['electricity','energy'].includes(type)?(1-s.efficiency*.04)*(1-bonus('energy',0.09999999999999998)-bonus('peak-shaving',.06))*environmentFactor():1)*(type==='water'?environmentFactor():1)*(type==='fixed'?1-bonus('cost',.15):1)*(type==='payroll'?managementOverhead():1);},
  salesFactor(){return marketFactor()*(1+(bonus('margin',.1))+reward('sales')+(s.focus==='finance'?.06:0));},
  marketFactor,productionFactor(){return rate();},inspectionFactor,brandFactor,studioBonus,language:()=>lang,wearFactor:()=>1-bonus('maint',.2)-bonus('tool-care',.08),progress
 };

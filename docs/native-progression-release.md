@@ -35,3 +35,7 @@ Open scalability risk: [issue #4](https://github.com/SolarEdgePS8/DruckerreiMana
 ## Career specialisations
 
 The tree has 36 five-rank talents and 60 trophies. Each discipline has two new specialist talents. Buying both unlocks a selectable focus in the career screen. The current focus is shown in the main HUD. Switching is free, keeps purchased ranks, and replaces the previous focus effect. Shared ranks 1, 3 and 5 award three permanent mastery trophies per discipline. Existing saves start without a focus and retain their previous unlocks and rewards.
+
+## Cross-discipline talents and challenges
+
+Four linked talents extend the tree to 40 talents and 200 ranks. Each rank requires the same rank in both named prerequisites. A matching active focus amplifies the linked talent by 50%. The printed percentage uses the current rank and focus. Each talent has three challenges at ranks 1, 3 and 5, with a second goal measured from actual studio work, deliveries or audits. Both conditions and their current progress appear on the career screen. The twelve new trophies bring the total to 72. Schema v1 and previous talent costs remain compatible.
