@@ -284,7 +284,7 @@ function activateKeystone(id){
 }
 function masteryValue(x,id){
  const jobs=x.workshop?.sites.flatMap(site=>site.shop.jobs)||[];
- if(id==='press')return jobs.filter(j=>j.phase==='paid'&&j.production?.path==='own').length;
+ if(id==='press')return jobs.filter(j=>j.phase==='paid'&&!j.partner&&Number(j.printed)>0).length;
  if(id==='logistics')return x.onTime;
  if(id==='sourcing')return x.expansion?.contracts??0;
  if(id==='treasury')return x.expansion?.paid??0;
