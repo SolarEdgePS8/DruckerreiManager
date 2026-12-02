@@ -121,6 +121,75 @@ const LIVING_NEWS=[
  ['Ein Meeting zur Reduzierung von Meetings wurde einberufen.','A meeting to reduce meetings has been scheduled.','staff'],
  ['Der Auditor hat den Ordner mit den Auditordnern gefunden.','The auditor found the folder containing the audit folders.','quality']
 ];
+// The new world sub-schema is optional in all existing v2 workshop saves.
+const WORLD_MARKETS=[{id:'ch',de:'Schweiz',en:'Switzerland',currency:'CHF',rate:106,cost:1200},{id:'gb',de:'Großbritannien',en:'United Kingdom',currency:'GBP',rate:117,cost:1500},{id:'us',de:'USA',en:'United States',currency:'USD',rate:92,cost:1900}];
+const WORLD_RIVALS=[{name:'Bogen & Bohne',focus:'flyer'},{name:'Etikett Express (fast pünktlich)',focus:'label'},{name:'CMYK & Söhne',focus:'carton'}];
+function worldState(g,create=false){
+ const l=g.living;if(!l?.enabled)return null;
+ if(!l.world&&create){const day=sameDay(g.t);l.world={v:1,day,market:{},firms:WORLD_RIVALS.map((_,i)=>({cash:5000+i*1800,staff:2+i,presses:1,price:100,share:20+i*5,owned:false,review:0,revenue:0,costs:0})),halls:{},season:{start:day,paid:0,clean:0,completed:0,prestige:0,history:[]}};}
+ return l.world??null
+}
+function validateWorld(w){
+ if(w===undefined)return true;const n=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
+ if(!w||w.v!==1||!n(w.day,1,1e7)||!w.market||!w.halls||!Array.isArray(w.firms)||w.firms.length!==3||!w.season)return false;
+ if(!Object.entries(w.market).every(([k,v])=>WORLD_MARKETS.some(m=>m.id===k)&&v&&n(v.rate,60,160)&&n(v.orders,0,1e7)))return false;
+ if(!Object.entries(w.halls).every(([k,v])=>Object.hasOwn(REGIONS,k)&&v&&n(v.level,0,3)&&n(v.due,0,1e7)&&(v.level<3||v.due===0)))return false;
+ if(!w.firms.every(r=>r&&n(r.cash,-1000000,100000000)&&n(r.staff,1,12)&&n(r.presses,1,5)&&n(r.price,82,118)&&n(r.share,5,45)&&typeof r.owned==='boolean'&&n(r.review,0,1e7)&&n(r.revenue,0,1e12)&&n(r.costs,0,1e12)))return false;
+ const s=w.season;return n(s.start,1,1e7)&&n(s.paid,0,1e7)&&n(s.clean,0,s.paid)&&n(s.completed,0,1e6)&&n(s.prestige,0,5)&&Array.isArray(s.history)&&s.history.length<=8&&s.history.every(r=>r&&n(r.day,1,1e7)&&n(r.paid,0,1e7)&&n(r.clean,0,r.paid)&&typeof r.pass==='boolean')
+}
+function worldFx(g,id){const m=WORLD_MARKETS.find(x=>x.id===id);if(!m)return 100;return worldState(g)?.market[id]?.rate??m.rate}
+function worldForeignOffers(g,site){
+ const w=worldState(g);if(!w)return [];
+ const day=sameDay(g.t),week=Math.floor((day-1)/7),base=ORDER_SPECS.find(x=>x.id==='cafe');
+ return WORLD_MARKETS.filter(m=>w.market[m.id]).map(m=>{
+  const id='world-export-'+site.id+'-'+m.id+'-'+week,fx=worldFx(g,m.id),foreign=650+worldRoll(g.worldSeed??13,m.id,week)%351;
+  return {...base,id,client:m.de+' · International Print',title:'Export · '+m.currency+' '+foreign,copies:1800+worldRoll(g.worldSeed??13,week,m.id,'copies')%8*100,budget:Math.round(foreign*fx/100),hours:30,pay:8,file:null,starter:false,publicOffer:true,expiresAt:(week+1)*7*24*HOUR,serviceContract:'reliable',foreignMarket:m.id,foreignRate:fx,foreignAmount:foreign}
+ });
+}
+function worldSettle(g,site,job){
+ const spec=BY_ORDER[job.spec],w=worldState(g);if(!w||!spec?.foreignMarket||job.fxResult)return;
+ const rate=worldFx(g,spec.foreignMarket),ratio=Math.max(.85,Math.min(1.15,rate/spec.foreignRate)),old=job.price;
+ job.price=moneyRound(old*ratio);job.fxResult={rate,amount:moneyRound(job.price-old)};
+ if(w.market[spec.foreignMarket])w.market[spec.foreignMarket].orders++;
+}
+function worldProperty(site){return Math.max(0,Math.min(3,Number(site.livingHall)||0))}
+function worldActions(g,site){
+ const w=worldState(g);if(!g.living?.enabled)return [];
+ const day=sameDay(g.t),h=w?.halls[site.id]??{level:worldProperty(site),due:0},s=w?.season??{completed:0,prestige:0};
+ const out=WORLD_MARKETS.map(m=>({key:'export-'+m.id,de:'Vertrieb eröffnen: '+m.de,en:'Open sales office: '+m.en,cost:m.cost,enabled:!w?.market[m.id]&&site.shop.completed>=3}));
+ out.push({key:'hall',de:'Hallenanbau (3 Tage)',en:'Hall extension (3 days)',cost:1800*(h.level+1),enabled:h.level<3&&!h.due});
+ for(let i=0;i<3;i++){const r=w?.firms[i];out.push({key:'review-'+i,de:'Due Diligence: '+WORLD_RIVALS[i].name,en:'Due diligence: '+WORLD_RIVALS[i].name,cost:200,enabled:Boolean(r&&!r.owned&&(!r.review||day-r.review>7)&&site.shop.completed>=5)});out.push({key:'takeover-'+i,de:'Tochtergesellschaft übernehmen: '+WORLD_RIVALS[i].name,en:'Acquire subsidiary: '+WORLD_RIVALS[i].name,cost:r?Math.max(2500,Math.round(Math.max(0,r.cash)*.5+r.presses*800+r.staff*250)):0,enabled:Boolean(r&&!r.owned&&r.review&&day-r.review<=7&&site.shop.completed>=5)});}
+ out.push({key:'season-prestige',de:'Saison-Meisterschaft beanspruchen',en:'Claim season mastery',cost:1500*(s.prestige+1),enabled:s.prestige<5&&s.completed>s.prestige});
+ return out.map(a=>({...a,enabled:Boolean(a.enabled&&g.cash>=a.cost)}))
+}
+function worldAction(g,site,key){
+ const a=worldActions(g,site).find(x=>x.key===key&&x.enabled);if(!a)return false;
+ const w=worldState(g,true),day=sameDay(g.t);
+ book(g,['hall','season-prestige'].includes(key)||key.startsWith('export-')||key.startsWith('takeover-')?'capex':'overhead',-a.cost,site);
+ if(key.startsWith('export-')){const id=key.slice(7);w.market[id]={rate:WORLD_MARKETS.find(m=>m.id===id).rate,orders:0}}
+ else if(key==='hall'){w.halls[site.id]??={level:worldProperty(site),due:0};w.halls[site.id].due=day+3}
+ else if(key.startsWith('review-'))w.firms[Number(key.slice(7))].review=day;
+ else if(key.startsWith('takeover-')){const r=w.firms[Number(key.slice(9))];r.owned=true;r.review=0;}
+ else if(key==='season-prestige')w.season.prestige++;
+ return true
+}
+function worldDay(g){
+ const w=worldState(g,true),day=sameDay(g.t);if(!w||w.day>=day)return;w.day=day;
+ for(const [id,m] of Object.entries(w.market)){const base=WORLD_MARKETS.find(x=>x.id===id).rate;m.rate=Math.max(60,Math.min(160,base+worldRoll(g.worldSeed??13,id,day,'fx')%17-8))}
+ for(const site of g.sites){const h=w.halls[site.id];if(h?.due&&day>=h.due){h.level++;h.due=0;site.livingHall=h.level;report(g,site,'Hallenanbau fertig. Der Bauleiter hat sogar die Tür eingeplant. / Extension complete; the door was included.');}}
+ if(day%7===0){
+  for(const [i,r] of w.firms.entries()){
+   const roll=worldRoll(g.worldSeed??13,'firm',i,day),orders=Math.min(r.presses*4+r.staff,Math.max(1,Math.floor(r.share*(118-r.price)/65)+(roll%4)));
+   const revenue=Math.round(orders*85*r.price/100),costs=orders*36+r.staff*95+r.presses*120;
+   r.cash=Math.max(-1000000,Math.min(100000000,r.cash+revenue-costs));r.revenue=Math.min(1e12,r.revenue+revenue);r.costs=Math.min(1e12,r.costs+costs);
+   if(r.owned){book(g,'contract',revenue);book(g,'overhead',-costs);}
+   else{r.price=Math.max(82,Math.min(118,r.price+(r.cash<1500?-3:roll%7-3)));r.share=Math.max(5,Math.min(45,r.share+(r.price<95?2:r.price>108?-2:roll%3-1)));if(r.cash>9000&&r.presses<5&&roll%3===0){r.cash-=2200;r.presses++;}if(r.cash>6500&&r.staff<12&&roll%5===0){r.cash-=400;r.staff++;}if(r.cash<0&&r.staff>1)r.staff--;}
+  }
+ }
+ const season=w.season;if(day-season.start>=28){const pass=season.paid>=12+season.completed*3&&season.clean>=Math.ceil(season.paid*.7);season.history.unshift({day,paid:season.paid,clean:season.clean,pass});season.history=season.history.slice(0,8);if(pass)season.completed++;season.start=day;season.paid=0;season.clean=0;}
+}
+function worldMarketFactor(g,product){const w=worldState(g);if(!w)return 1;const rivals=w.firms.filter((r,i)=>!r.owned&&WORLD_RIVALS[i].focus===product);return rivals.length?Math.max(.85,Math.min(1.08,1-rivals.reduce((n,r)=>n+(r.share-25)*.004+(100-r.price)*.002,0))):1}
+function worldPrestige(g){return 1+.01*(worldState(g)?.season.prestige??0)}
 function livingNew(g){return {v:1,enabled:true,day:sameDay(g.t),sites:{},news:[],medals:0,lastMedalWeek:0,weekPaid:0,weekClean:0,weekRevenue:0,weekGoal:0}}
 function livingSite(g,site,create=false){
  const l=g.living;if(!l?.enabled)return null;
@@ -129,6 +198,7 @@ function livingSite(g,site,create=false){
 }
 function livingValidate(l){
  if(l===undefined)return true;
+ if(!validateWorld(l?.world))return false;
  const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
  if(!l||l.v!==1||l.enabled!==true||!integer(l.day,1,1e7)||!l.sites||Array.isArray(l.sites)||Object.keys(l.sites).some(k=>!Object.hasOwn(REGIONS,k))||!Array.isArray(l.news)||l.news.length>12||!l.news.every(x=>integer(x.day,1,1e7)&&integer(x.index,0,LIVING_NEWS.length-1)))return false;
  for(const [k,max] of Object.entries({medals:1e6,lastMedalWeek:1e7,weekPaid:1e7,weekClean:1e7,weekRevenue:1e12,weekGoal:100}))if(!integer(l[k],0,max))return false;
@@ -146,11 +216,12 @@ function livingRetention(g,site,person,accept){
 }
 function livingPaid(g,site,job){
  if(!g.living?.enabled)return;const l=g.living;l.weekPaid++;l.weekRevenue=Math.min(1e12,l.weekRevenue+Math.round(job.price));if(job.delivered<=job.due&&job.quality?.pass&&!job.failed)l.weekClean++;
+ const w=worldState(g,true);w.season.paid++;if(job.delivered<=job.due&&job.quality?.pass&&!job.failed)w.season.clean++;
  const s=livingSite(g,site,true);s.rivalShare=Math.max(15,s.rivalShare-(job.delivered<=job.due?1:0));
 }
 function livingDay(g){
  const l=g.living;if(!l?.enabled)return;const day=sameDay(g.t);if(day<=l.day)return;
- l.day=day;const week=Math.floor((day-1)/7)+1;
+ l.day=day;worldDay(g);const week=Math.floor((day-1)/7)+1;
  if((day-1)%7===0){if(l.weekGoal&&l.weekPaid>=l.weekGoal&&l.weekClean>=Math.ceil(l.weekPaid*.7)&&l.lastMedalWeek!==week-1){l.medals++;l.lastMedalWeek=week-1;book(g,'contract',Math.min(600,150*l.weekGoal));}
  l.weekPaid=0;l.weekClean=0;l.weekRevenue=0;l.weekGoal=Math.min(12,2+Math.floor(week/3));}
  for(const site of g.sites){
@@ -192,7 +263,7 @@ function livingActions(g,site){
 }
 function livingAction(g,site,key){
  if(!livingActions(g,site).some(a=>a.key===key&&a.enabled))return false;
- if(key==='enable'){g.living=livingNew(g);g.living.weekGoal=2;for(const b of g.sites)livingSite(g,b,true);return true;}
+ if(key==='enable'){g.living=livingNew(g);worldState(g,true);g.living.weekGoal=2;for(const b of g.sites)livingSite(g,b,true);return true;}
  const s=livingSite(g,site,true),a=livingActions(g,site).find(a=>a.key===key),day=sameDay(g.t);
  book(g,['pv','security','research','used','acquire'].includes(key)?'capex':'overhead',-a.cost,site);
  if(['pv','security','research','cert'].includes(key))s[key]++;
@@ -206,9 +277,9 @@ function competition(g,site,p) {
   const index=Object.keys(RIVALS).indexOf(site.id);
   const state=livingSite(g,site);
   const sale=(currentHour(g)+index*3)%11>=8||Boolean(state&&state.rivalCapital<6000&&state.rivalShare>20);
-  const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04)*livingPrice(g,site);
+  const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04)*livingPrice(g,site)*worldMarketFactor(g,p);
   const push=site.shop?.campaign&&site.shop.campaign.until>g.t?CAMPAIGNS[site.shop.campaign.kind][3]:0;
-  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1))*livingMarket(g,site):Math.min(1.12,livingMarket(g,site))};
+  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1))*livingMarket(g,site)*worldMarketFactor(g,p):Math.min(1.12,livingMarket(g,site)*worldMarketFactor(g,p))};
 }
 function startCampaign(g,site,kind) {
   const item=CAMPAIGNS[kind];
@@ -269,7 +340,7 @@ function queueRepeatOrder(g,site,job) {
   const copies=Math.ceil(spec.copies*1.3/10)*10;
   const followUp={...spec,id,title:'Folgeauftrag · '+spec.title,copies,budget:Math.round(spec.budget*1.23),hours:spec.hours+1,file:null,
     briefing:'Der Kunde bestellt nach guter Lieferung erneut. Auflage und Liefertermin wurden angepasst.',repeat:true,publicOffer:false};
-  delete followUp.serviceContract;
+  delete followUp.serviceContract;delete followUp.foreignMarket;delete followUp.foreignRate;delete followUp.foreignAmount;
   g.shop.templates[id]=followUp;
   BY_ORDER[id]=followUp;
   site.shop.repeatOrders[relationship]={id,ready:g.t+(job.fastFollowup?.5:2)*HOUR,taken:false};
@@ -380,7 +451,7 @@ function orderAvailable(g,site) {
   const open=g.worldSeed===undefined?ORDER_SPECS:rollingOffers(g,site);
   const claimed=new Set(g.sites.flatMap(branch=>(branch.shop?.jobs??[]).map(job=>job.spec)));
   const tender=livingTender(g,site);
-  return [...repeat,...(tender?[tender]:[]),...open].filter(spec=>spec.publicOffer?!claimed.has(spec.id):
+  return [...repeat,...(tender?[tender]:[]),...worldForeignOffers(g,site),...open].filter(spec=>spec.publicOffer?!claimed.has(spec.id):
     !site.shop.jobs.some(job=>job.spec===spec.id&&!['paid','cancelled'].includes(job.phase)));
 }
 function partnerPrice(g,site,spec) {
@@ -1303,6 +1374,7 @@ function rememberCustomer(site,job){
 }
 function settleInvoice(g,site,job) {
   if(job.phase==='paid'||job.phase==='cancelled')return false;
+  worldSettle(g,site,job);
   book(g,'orderRevenue',job.price,site);
   job.phase='paid';
   job.paid=g.t;

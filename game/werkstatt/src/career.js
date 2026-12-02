@@ -658,7 +658,7 @@ function bind(w){
  w.calendarOffset=s.dayOffset;s.workshop=w;previous=totals(w);
  w.careerRate=rate();
 }
-function rate(){const sites=g?.sites??[],research=sites.length?sites.reduce((n,site)=>n+(livingSite(g,site)?.research??0),0)/sites.length:0,risk=sites.length?Math.min(...sites.map(site=>livingRisk(g,site))):1;return Math.max(.01,softCap((1+.025*research)*risk*expansionCapacity()*managementCapacity()*(1+bonus('lean',.15)+bonus('auto',.25)+bonus('flow',.15)+bonus('setup',.1)+s.training*.06+reward('capacity')+advancedBonus('capacity')+(s.focus==='production'?.08:0))*(1+levelPerk()),1.8,2.4));}
+function rate(){const sites=g?.sites??[],research=sites.length?sites.reduce((n,site)=>n+(livingSite(g,site)?.research??0),0)/sites.length:0,risk=sites.length?Math.min(...sites.map(site=>livingRisk(g,site))):1;return Math.max(.01,softCap((1+.025*research)*(typeof worldPrestige==='function'&&g?worldPrestige(g):1)*risk*expansionCapacity()*managementCapacity()*(1+bonus('lean',.15)+bonus('auto',.25)+bonus('flow',.15)+bonus('setup',.1)+s.training*.06+reward('capacity')+advancedBonus('capacity')+(s.focus==='production'?.08:0))*(1+levelPerk()),1.8,2.4));}
 function collect(){
  if(!g||s.workshop!==g)return;
  if(g.legacyEquipment&&g.sites.length){

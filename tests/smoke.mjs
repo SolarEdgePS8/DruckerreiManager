@@ -29,3 +29,5 @@ import './save-safety.mjs';
 import './legendary-career.mjs';
 
 import './living-industry.mjs';
+
+import './world-industry.mjs';
