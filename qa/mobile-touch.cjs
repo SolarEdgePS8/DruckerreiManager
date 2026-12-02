@@ -14,6 +14,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  const ctx=await b.newContext(opts),p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(e.message));
  const tap=async(sel)=>p.locator(sel).first().tap();
  await p.goto(url);await tap('[data-act=new]');await p.locator('#new-form input').fill('Mobile QA');await tap('#new-form button');await tap('[data-act=rent-first][data-key=hafen]');
+ const quick=p.locator('#character-quick .character-quick-button');assert(await quick.isVisible());assert.match(await quick.innerText(),/Charakter wählen/);await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.locator('.character-panel').isVisible());await tap('#mobile-nav [data-key=hall]');
  const nav=p.locator('#mobile-nav');assert(await nav.isVisible(),name+' dock visible');const rect=await nav.boundingBox(),v=p.viewportSize();assert(rect.y+rect.height<=v.height+1);assert(rect.width<=v.width+1);
  for(const button of await nav.locator('button').all()){const r=await button.boundingBox();assert(r.width>=44&&r.height>=44,name+' dock touch target');}
  assert(await p.evaluate(()=>document.querySelector('.station-panel').getBoundingClientRect().top<document.querySelector('.factory').getBoundingClientRect().top));
@@ -22,22 +23,71 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  await tap('.plan-job [data-act=job-priority]');assert.equal(await p.evaluate(()=>findSite().shop.jobs[0].priority),false);
  await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),1);await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),0);
  for(const key of ['hall','desk','planning','director','career']){await tap('#mobile-nav [data-key='+key+']');assert.equal(await nav.locator('[data-key='+key+']').getAttribute('aria-current'),'page');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+key+' overflow')}
+ // Audit every native area at viewport top, middle and bottom, including history traversal.
+ const allAreas=['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money'];
+ const shotDir='qa-artifacts/'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-');fs.mkdirSync(shotDir,{recursive:true});
+ for(const key of allAreas){
+  await p.locator('#journey-select').selectOption(key);
+  assert.equal(await p.evaluate(()=>pane),key);
+  assert.equal(await p.locator('#journey-select').inputValue(),key);
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+key+' overflow');
+  const current=p.locator(key==='hall'?'#hall-pane':key==='desk'?'#desk-pane':'#other-pane');
+  assert(await current.isVisible());
+  assert(await current.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('#command-center'))&Node.DOCUMENT_POSITION_FOLLOWING)),name+' '+key+' task-first DOM');
+  assert(await p.evaluate(()=>Boolean(document.querySelector('#command-center').compareDocumentPosition(document.querySelector('#career-hud'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  const pageStart=await p.evaluate(()=>scrollY);
+  for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
+   await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
+   await p.screenshot({path:shotDir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
+   assert(await nav.isVisible());
+   const chip=await quick.boundingBox();assert(chip&&chip.y>=-1&&chip.y+chip.height<=v.height+1,name+' character shortcut inside viewport');
+   const dock=await nav.boundingBox();assert(dock&&dock.y>=0&&dock.y+dock.height<=v.height+1,name+' dock viewport');
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+ }
+ const moneyOffset=await p.evaluate(()=>scrollY);
+ await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'market');
+ await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'regions');
+ await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'market');
+ await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');assert(Math.abs(await p.evaluate(()=>scrollY)-moneyOffset)<=3,name+' history scroll restoration');
+ await tap('#journey-back');await p.locator('#journey-select').selectOption('hall');assert(await p.locator('#journey-forward').isDisabled());
  await tap('#mobile-nav [data-key=director]');await tap('.living-panel [data-key=enable]');assert.equal(await p.evaluate(()=>g.living.enabled),true);await tap('.living-panel [data-key=pv]');assert.equal(await p.evaluate(()=>livingSite(g,findSite()).pv),1);await p.locator('.world-panel summary').tap();assert(await p.locator('.world-panel [data-key=hall]').isVisible());await p.locator('.world-panel [data-key=hall]').tap();assert(await p.evaluate(()=>worldState(g).halls[findSite().id].due>0));await p.locator('.living-panel [data-change=graphics]').selectOption('eco');assert.equal(await p.evaluate(()=>document.documentElement.dataset.graphics),'eco');
  await tap('#navsaves');assert(await p.locator('#savenow').isVisible());const s=await p.locator('#savenow').boundingBox();assert(s.y>=0&&s.y+s.height<=v.height+1,name+' save button above fold '+JSON.stringify(s));await tap('#savenow');assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);
  await p.locator('#account-language').selectOption('en');await tap('#account-close');assert.match(await nav.locator('[data-key=desk]').innerText(),/Orders/);await tap('#mobile-nav [data-key=desk]');
  await tap('#mobile-nav [data-key=career]');assert.equal(await p.locator('.character-class .character-portrait').count(),6);assert.match(await p.locator('.character-panel h3').innerText(),/Your character/);
  for(const card of await p.locator('.character-class').all()){const r=await card.locator('button').boundingBox();assert(r&&r.height>=44&&r.width>=44,name+' character touch target');}
  p.once('dialog',d=>d.dismiss());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),null);
- p.once('dialog',d=>d.accept());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-identity .character-portrait').count(),1);assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' character overflow');
+ p.once('dialog',d=>d.accept());await tap('.character-class [data-key=class-operator]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-identity .character-portrait').count(),1);assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert.match(await quick.innerText(),/Level/);assert.match(await quick.innerText(),/attribute points/);await tap('#mobile-nav [data-key=hall]');await quick.tap();assert.equal(await p.evaluate(()=>pane),'career');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' character overflow');
  assert.equal(await p.locator('.character-attribute').count(),6);assert(await p.locator('.character-stress progress').isVisible());assert.match(await p.locator('.character-panel .character-help').innerText(),/No points available/);assert.equal(await p.locator('.character-attribute button:disabled').count(),6);await tap('.character-effects summary');assert.equal(await p.locator('.character-effects').evaluate(el=>el.open),true);assert.equal(await p.locator('.character-effect').count(),11);assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' expanded character effects overflow');
  assert.equal(await p.locator('.goal-track').count(),8);assert.equal(await p.locator('.goal-row').count(),47);assert(await p.locator('.goals-hud').isVisible());
  await tap('details[data-keep=goals-sites] summary');await tap('details[data-keep=goals-sites] [data-key=claim-sites-1]');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().claimed),1);
  await tap('details[data-keep=goals-orders] summary');await tap('details[data-keep=goals-orders] [data-key=track-orders-1]');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().tracked.id),'orders-1');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' goal panel overflow');
- await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().claimed),1);assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().tracked.id),'orders-1');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);
+ await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().claimed),1);assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().tracked.id),'orders-1');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);assert.equal(await p.locator('#character-quick .character-portrait-small').count(),1);
  await tap('#mobile-nav [data-key=director]');assert(await p.locator('.emergency-panel').isVisible());await tap('details[data-keep=emergency-prevention] summary');assert.equal(await p.locator('.emergency-panel [data-act=director-disaster]').count(),6);
  const cash=await p.evaluate(()=>g.cash);if(cash>=450){await tap('.emergency-panel [data-key=prevent-it]');assert.equal(await p.evaluate(()=>Career.disasterBrief().prevention.find(x=>x.id==='it').level),1);}
  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' emergency panel overflow');
  assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
  }finally{await b.close()}
- }}finally{server.close()}
+ }
+ for(const [profile,opts] of [['desktop',{viewport:{width:1440,height:900}}],['tablet',{viewport:{width:768,height:1024},hasTouch:true}]]){
+ const desktop=await chromium.launch();try{
+  const p=await desktop.newPage(opts),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto(url);await p.locator('[data-act=new]').click();await p.locator('#new-form input').fill('Desktop QA');await p.locator('#new-form button').click();await p.locator('[data-act=rent-first][data-key=hafen]').click();
+  const chip=p.locator('#character-quick .character-quick-button');assert(await chip.isVisible());await chip.click();assert.equal(await p.evaluate(()=>pane),'career');
+  const dir='qa-artifacts/'+profile;fs.mkdirSync(dir,{recursive:true});
+  for(const key of ['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money']){
+   await p.locator('#journey-select').selectOption(key);assert.equal(await p.evaluate(()=>pane),key);
+   const pageStart=await p.evaluate(()=>scrollY);
+  for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
+    await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Desktop '+key+' overflow');
+    await p.screenshot({path:dir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
+   }
+  }
+  await p.locator('#journey-back').click();assert.equal(await p.evaluate(()=>pane),'market');
+  await p.locator('#journey-forward').click();assert.equal(await p.evaluate(()=>pane),'money');
+  assert.deepEqual(errors,[]);await p.close();console.log('PASS '+profile+' all areas and history');
+ }finally{await desktop.close()}
+ }
+ }finally{server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -76,13 +76,12 @@
         <nav class="tabs detail-nav" id="detail-nav" aria-label="Betriebsbereiche" hidden>
           <button data-act="tab" data-key="machines">Maschinen</button><button data-act="tab" data-key="staff">Personal</button><button data-act="tab" data-key="warehouse">Lager</button><button data-act="tab" data-key="regions">Standorte</button><button data-act="tab" data-key="market">Markt</button><button data-act="tab" data-key="money">Finanzen</button>
         </nav>
-        <div id="command-center"></div>
-        <div id="career-hud"></div>
+        <div id="journey-anchor" aria-hidden="true"></div><nav id="journey-nav" class="journey-nav" aria-label="Seitenverlauf" data-no-translate><button type="button" data-act="journey-back" id="journey-back">← Zurück</button><label class="journey-current"><span id="journey-label">Bereich</span><select id="journey-select" aria-label="Bereich wechseln"></select></label><button type="button" data-act="journey-forward" id="journey-forward">Weiter →</button><div id="character-quick" class="character-quick" data-no-translate></div></nav>
         <section id="shift-recap" class="card shift-recap" aria-label="Rückkehr zur Schicht" hidden></section>
         <section id="desk-pane"></section>
         <section id="hall-pane" hidden>
           <div class="hall-grid">
-            <section class="station-panel"><div class="section-title"><h2>Arbeitstisch</h2><span id="run-badge" class="pill"></span></div><div id="starter-tip"></div><div id="workbench"></div><details class="shop-stock"><summary>Fertigung fürs Lager</summary><div id="stock-control"></div><div id="flow"></div></details></section>
+            <section class="station-panel"><div class="section-title"><h2>Arbeitstisch</h2><span id="run-badge" class="pill"></span></div><div id="starter-tip"></div><div id="workbench"></div><div id="hall-career-shortcut"></div><details class="shop-stock"><summary>Fertigung fürs Lager</summary><div id="stock-control"></div><div id="flow"></div></details></section>
             <figure class="factory">
               <div class="factory-toolbar"><div class="camera" role="group" aria-label="3D-Kamera"><button type="button" data-act="camera" data-key="left" aria-label="Links drehen">↶</button><button type="button" data-act="camera" data-key="right" aria-label="Rechts drehen">↷</button><button type="button" data-act="camera" data-key="out" aria-label="Verkleinern">−</button><button type="button" data-act="camera" data-key="in" aria-label="Vergrößern">+</button><button type="button" data-act="camera" data-key="reset">Reset</button></div><button type="button" class="small" data-act="hall-routes" aria-pressed="false">Materialwege</button><button type="button" class="small" data-act="hall-perspective" aria-pressed="false">Nahansicht</button></div>
               <div class="scene"><canvas id="factory" width="960" height="510" aria-label="Drehbare 3D-Werkhalle mit begehbaren Arbeitsbereichen">Die Produktionswerte stehen neben der Halle.</canvas><div id="factory-overlay" class="factory-overlay"><div class="bubble" aria-hidden="true" hidden></div><div class="bubble reply" aria-hidden="true" hidden></div><div class="crowd" hidden></div><div class="fallback">WebGL ist auf diesem Gerät nicht verfügbar.</div></div></div>
@@ -92,6 +91,8 @@
           <div class="after-hall" id="hall-radio" hidden><section class="card news"><h2>Hallenfunk</h2><div id="news"></div></section></div>
         </section>
         <section id="other-pane" hidden></section>
+        <div id="command-center"></div>
+        <div id="career-hud"></div>
   </main>
 
   <nav id="mobile-nav" class="tabs mobile-nav" aria-label="Schnellnavigation" data-no-translate hidden>

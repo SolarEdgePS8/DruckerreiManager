@@ -330,8 +330,8 @@ function renderWorkbench(site) {
     const latest=site.shop.jobs.findLast(job=>job.phase==='paid');
     const result=latest?'<div class="bench-receipt"><span>Bezahlt · '+safe(BY_ORDER[latest.spec].title)+'</span><strong>'+money(latest.price-(latest.factorFee||0))+'</strong>'+
       button('hall-ticket',latest.id,'Abrechnung',{css:'small subtle'})+'</div>':'';
-  return '<div class="bench-empty">'+team+helping+streak+result+'<h3>Kein offener Auftrag</h3>'+actions+
-      '<div class="bench-alternative">'+install+(!team||g.playerDispatch?button('tab','staff','Personal'):'')+'</div></div>';
+  return '<div class="bench-empty"><h3>Kein offener Auftrag</h3>'+actions+team+helping+streak+
+      '<div class="bench-alternative">'+install+(!team||g.playerDispatch?button('tab','staff','Personal'):'')+'</div>'+result+'</div>';
   }
   const spec=BY_ORDER[picked.spec];
   const detail=button('hall-ticket',picked.id,'Auftragskarte',{css:'subtle small'});

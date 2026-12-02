@@ -12,7 +12,7 @@ concurrency:
 jobs:
   mobile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 15
     container:
       image: mcr.microsoft.com/playwright:v1.56.1-noble
     steps:
@@ -24,3 +24,12 @@ jobs:
         env:
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: node qa/mobile-touch.cjs
+
+      - name: Upload viewport screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mobile-ui-scroll-audit
+          path: qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
