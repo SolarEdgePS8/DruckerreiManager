@@ -80,7 +80,7 @@ function studioTrain(g,site,key){
  book(g,'prepress',-price,site);s.skills[key]++;return true;
 }
 function studioFactor(site,action,time){
- for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action);
+ for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action)*(typeof Career==='undefined'?1:Career.disasterFactor('studio',site));
  return 1;
 }
 const careerLabels={production:['Produktion','Production'],finance:['Finanzen','Finance'],management:['Betriebsleitung','Management'],prepress:['Druckvorstufe','Prepress']};
