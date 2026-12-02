@@ -4,6 +4,10 @@ Der Einstieg ist das Spiel aus der ZIP. Gründung, Werkhalle, Aufträge, Lager, 
 
 Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsrat, Audits, Investoren, Karriere und Profile. Die Betriebsleitung erhält Umsatz, Lieferungen, Personaldaten und Zeit aus der Werkstattsimulation. Der Build bündelt HTML, CSS, Originalbilder und die Module vor der Verschlüsselung in einer statischen Datei.
 
+## Architektur und modularer Umbau (geplant)
+
+Verbindlicher Arbeitsplan für die geplante fachliche Aufteilung, Modulgrenzen, Tests und stufenweise Veröffentlichung: [Architekturumbau und Releaseplan](docs/modular-architecture-roadmap-20261202.md). Status: Planung; noch kein struktureller Codeumbau. Bestehende Release-Gates und Save-Verträge bleiben erhalten.
+
 ## Bestehende Spielstände
 
 Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral- und Werkguthaben sowie die Kredite zusammengeführt. Laufende Demo-Aufträge gehen mit Restmenge, Termin und vereinbartem Preis in die Auftragsliste. Druckmaschinen, Ausbaustufen, Personal, Fähigkeiten und Trophäen werden übernommen. Die Kennzeichnung im gespeicherten Stand verhindert eine zweite Gutschrift. Lokale Speicherplätze des eigenständigen ZIP-Spiels sind im Profildialog auswählbar.
