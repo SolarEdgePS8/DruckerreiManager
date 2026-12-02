@@ -1,6 +1,7 @@
 {
-  "version": "0.7.0",
-  "release": "899d709d1e38a9a1c4a9e7bdbdbd6339ae16e4d4",
-  "publicCommit": "2c6d99fc2e7f312b1f396f292de7310ac4d3ef5f",
-  "pagesRun": 46769549165
+  "version": "0.8.0",
+  "release": "99149f79f294ca6b8113ac3dc043acdc81289398",
+  "publicCommit": "d5aa5184f13a3a7d36f9a8d9be9d675fd56c3d40",
+  "pagesRun": 46821482390,
+  "encryptedBlob": "f1cd58079d78dffdbc0d2c05e06569fad14e20aa"
 }
