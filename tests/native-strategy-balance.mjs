@@ -5,7 +5,8 @@ const horizon=Number(process.env.BALANCE_DAYS||30);
 assert(Number.isInteger(horizon)&&horizon>=1&&horizon<=365);
 const seeds=(process.env.BALANCE_SEEDS||'13').split(',').map(Number);
 const metrics=[];
-for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const policy of ['deadline','value','short']){
+const modes=(process.env.BALANCE_MODES||'normal,hard,hardcore').split(',');const policies=(process.env.BALANCE_POLICIES||'deadline,value,short').split(',');assert(modes.every(x=>['normal','hard','hardcore'].includes(x))&&policies.every(x=>['deadline','value','short'].includes(x)));
+for(const seed of seeds)for(const mode of modes)for(const policy of policies){
  const run=simulation();
  const raw=JSON.parse(run(`
  Career.setMode('${mode}');start(newFounding('Balancing',${seed}));assert(rentFirstSite(g,'hafen'));ensureShop(g);
@@ -42,6 +43,8 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
      if(living){for(const p of [...site.people])if(p.livingOffer>=day)livingRetention(g,site,p,true);if(site.people.length<2&&g.cash>1500){const p=hire(g,site,candidates(g)[0].id);if(p){p.role=site.people.some(x=>x!==p&&x.role==='prepress')?'supervisor':'prepress';p.shift='early';}}}
      if(living&&g.cash>12000&&day%14===0){const action=['export-ch','hall','export-gb','review-0','takeover-0','season-prestige'].find(k=>worldActions(g,site).some(a=>a.key===k&&a.enabled));if(action)worldAction(g,site,action);}
      if(living&&g.cash>7000&&day%7===0){const options=livingActions(g,site);const action=['security','contract','pv','research','cert'].find(k=>options.some(a=>a.key===k&&a.enabled));if(action)livingAction(g,site,action);}
+     const emergency=Career.disasterBrief();if(emergency.active?.enabled&&g.cash>emergency.active.cost+700)choose('disaster','resolve');
+     if(living&&g.cash>8000&&day%14===0){const prevention=emergency.prevention.find(p=>p.enabled);if(prevention)choose('disaster','prevent-'+prevention.id);}
      if(g.cash>1600&&m.crisis>=0)choose('ceo','resolvecrisis');
      if(g.cash>1400&&m.fatigue>55)choose('ceo','restday');
      if(g.cash>2000&&m.trust<45)choose('ceo','negotiate');
@@ -61,7 +64,7 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
  assert.equal(Object.values(s.xpSources).reduce((a,b)=>a+b,0),s.xp);
  assert.equal(s.done,paid.length);
  if(living)assert(livingValidate(g.living));
- const summary={living,staff:site.people.length,exportOrders:Object.values(worldState(g)?.market??{}).reduce((n,x)=>n+x.orders,0),subsidiaries:worldState(g)?.firms.filter(x=>x.owned).length??0,medals:g.living?.medals??0,mode:'${mode}',policy:'${policy}',seed:${seed},days:Math.round(g.t/(24*HOUR)*100)/100,stopped,initial,cash:g.cash,minimum,paid:paid.length,onTime:paid.filter(j=>j.delivered<=j.due).length,xp:s.xp,level:Career.progress().level,ranks:Career.progress().ranks,profit:operatingResult(g),fatigue:s.mgmt.fatigue,trust:s.mgmt.trust,auditPass:s.mgmt.auditPass,auditFail:s.mgmt.auditFail,sla:sla.length,slaMet:sla.filter(j=>j.serviceResult.success).length,daily};
+ const summary={living,staff:site.people.length,exportOrders:Object.values(worldState(g)?.market??{}).reduce((n,x)=>n+x.orders,0),subsidiaries:worldState(g)?.firms.filter(x=>x.owned).length??0,medals:g.living?.medals??0,mode:'${mode}',policy:'${policy}',seed:${seed},days:Math.round(g.t/(24*HOUR)*100)/100,stopped,initial,cash:g.cash,minimum,paid:paid.length,onTime:paid.filter(j=>j.delivered<=j.due).length,xp:s.xp,level:Career.progress().level,ranks:Career.progress().ranks,profit:operatingResult(g),fatigue:s.mgmt.fatigue,trust:s.mgmt.trust,auditPass:s.mgmt.auditPass,auditFail:s.mgmt.auditFail,sla:sla.length,slaMet:sla.filter(j=>j.serviceResult.success).length,incidents:s.disaster.resolved+s.disaster.failed,incidentsResolved:s.disaster.resolved,incidentCosts:s.disaster.loss,daily};
  JSON.stringify({summary,state:s})
  `));
  assert(raw.summary.paid>0,'strategy must complete actual orders');
