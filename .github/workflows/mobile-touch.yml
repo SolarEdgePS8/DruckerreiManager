@@ -2,7 +2,7 @@ name: Mobile touch acceptance
 on:
   pull_request:
     branches: [main]
-    paths: ['game/**', 'qa/mobile-touch.cjs', '.github/workflows/mobile-touch.yml']
+    paths: ['game/**', 'scripts/**', 'tests/**', 'qa/**', '.github/workflows/**']
   workflow_dispatch:
 permissions:
   contents: read

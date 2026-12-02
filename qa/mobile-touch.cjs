@@ -46,10 +46,14 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
   }
  }
  const moneyOffset=await p.evaluate(()=>scrollY);
+ assert(moneyOffset>3,name+' finance page must actually be scrolled');
  await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'market');
  await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'regions');
  await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'market');
- await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');assert(Math.abs(await p.evaluate(()=>scrollY)-moneyOffset)<=3,name+' history scroll restoration');
+ await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');
+ await p.waitForFunction(y=>Math.abs(scrollY-y)<=3,moneyOffset,{timeout:2000}).catch(async()=>{assert.fail(name+' history scroll restoration: '+JSON.stringify(await p.evaluate(expected=>({expected,actual:scrollY,max:document.documentElement.scrollHeight-innerHeight,navTop:document.querySelector('#journey-nav').getBoundingClientRect().top}),moneyOffset)));});
+ await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+ assert(Math.abs(await p.evaluate(()=>scrollY)-moneyOffset)<=3,name+' stable history scroll restoration');
  await tap('#journey-back');await p.locator('#journey-select').selectOption('hall');assert(await p.locator('#journey-forward').isDisabled());
  await tap('#mobile-nav [data-key=director]');await tap('.living-panel [data-key=enable]');assert.equal(await p.evaluate(()=>g.living.enabled),true);await tap('.living-panel [data-key=pv]');assert.equal(await p.evaluate(()=>livingSite(g,findSite()).pv),1);await p.locator('.world-panel summary').tap();assert(await p.locator('.world-panel [data-key=hall]').isVisible());await p.locator('.world-panel [data-key=hall]').tap();assert(await p.evaluate(()=>worldState(g).halls[findSite().id].due>0));await p.locator('.living-panel [data-change=graphics]').selectOption('eco');assert.equal(await p.evaluate(()=>document.documentElement.dataset.graphics),'eco');
  await tap('#navsaves');assert(await p.locator('#savenow').isVisible());const s=await p.locator('#savenow').boundingBox();assert(s.y>=0&&s.y+s.height<=v.height+1,name+' save button above fold '+JSON.stringify(s));await tap('#savenow');assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);

@@ -2,6 +2,11 @@ name: Publish encrypted game
 
 on:
   workflow_dispatch:
+    inputs:
+      source_sha:
+        description: 'Exact 40-character current main commit SHA'
+        required: true
+        type: string
   push:
     branches: [main]
     paths:
@@ -13,6 +18,8 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
+  actions: read
 
 concurrency:
   group: publish-game
@@ -28,6 +35,14 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+
+      - name: Require independent review and exact tested merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: |
+          node tests/release-policy.mjs
+          node scripts/release-gate.mjs
 
       - name: Validate release credentials are configured
         env:
@@ -186,6 +201,11 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      - name: Reject stale source before staging
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-gate.mjs --current-main-only
+
       - name: Save verified encrypted release in private staging branch
         env:
           GH_TOKEN: ${{ github.token }}
@@ -206,8 +226,15 @@ jobs:
           token: ${{ secrets.DEPLOY_TOKEN }}
           path: public-site
 
+      - name: Reject stale source before public push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/release-gate.mjs --current-main-only
+
       - name: Publish only encrypted output
         working-directory: public-site
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
@@ -220,6 +247,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
+          node ../scripts/release-gate.mjs --current-main-only
           git push origin HEAD:main
 
       - name: Verify the exact encrypted release is actually served by Pages

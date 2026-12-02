@@ -20,6 +20,8 @@ jobs:
         run: |
           set -euo pipefail
           find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
+      - name: Validate release gate rejection and approval rules
+        run: node tests/release-policy.mjs
       - name: Run deterministic gameplay and save regressions
         run: |
           set -euo pipefail

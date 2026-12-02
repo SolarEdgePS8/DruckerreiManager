@@ -2,7 +2,7 @@ name: Living Industry economic simulation
 on:
   pull_request:
     branches: [main]
-    paths: ['game/**', 'tests/native-strategy-balance.mjs', '.github/workflows/living-balance.yml']
+    paths: ['game/**', 'scripts/**', 'tests/**', 'qa/**', '.github/workflows/**']
   workflow_dispatch:
 permissions:
   contents: read
