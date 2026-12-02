@@ -342,6 +342,18 @@ function characterPanel(){
  return '<section class="card stack character-panel" data-no-translate><h3>'+t('Dein Charakter · Geschäftsführung','Your character · executive')+'</h3>'+
  (ch.classId?'<div class="character-identity">'+characterPortrait(ch.classId)+'<div class="character-title"><strong>'+safe(ch.name)+'</strong><small>'+t('Dauerhafte Spezialisierung','Permanent specialisation')+'</small></div><div class="character-points"><strong>'+ch.points+'</strong><small>'+t('Freie Punkte','Available points')+'</small></div></div>'+stress+'<details class="character-effects card stack" data-keep="character-effects"><summary>'+t('Aktuelle Auswirkungen auf den Betrieb','Current business effects')+'</summary><div class="character-effects-grid">'+effects+'</div><small>'+t('Faktoren vor weiteren Skills, Betriebszustand und Begrenzungen.','Factors before other skills, operating conditions and caps.')+'</small></details><div class="character-attribute-title"><h4>'+t('Attribute entwickeln','Develop attributes')+'</h4><span class="pill">'+(ch.budget-ch.points)+'/18</span></div><p class="character-help">'+(ch.points?t('Wähle ein Attribut. Jeder Rang kostet einen Punkt.','Choose an attribute. Each rank costs one point.'):t('Keine freien Punkte. Je 500 Karriere-XP entsteht ein Punkt, maximal 18.','No points available. Every 500 career XP earns one point, up to 18.'))+'</p><div class="cards">'+ranks+'</div>':'<p class="character-help">'+t('Wähle deine dauerhafte Spezialisierung. Jede Klasse hat Stärken und Schwächen. Bestehende Karrieren bleiben bis zur Auswahl neutral.','Choose your permanent specialisation. Every class has strengths and weaknesses. Existing careers stay neutral until selection.')+'</p><div class="cards">'+classes+'</div>')+'</section>';
 }
+function goalNumber(n,unit){return Math.floor(n).toLocaleString(Career.language()==='en'?'en-GB':'de-DE')+(unit==='money'?' €':'')}
+function goalsHUD(){
+ const d=Career.careerGoalsBrief(),t=opsText,x=d.tracked;
+ return '<div class="goals-hud" data-no-translate><div><strong>'+safe(d.title)+' · '+t('Level ','Level ')+d.level+'</strong>'+(x?'<small>'+safe(x.name)+' '+x.tier+' · '+goalNumber(Math.min(x.value,x.target),x.unit)+' / '+goalNumber(x.target,x.unit)+'</small>':'')+'</div>'+ (x?'<progress max="'+x.target+'" value="'+Math.min(x.value,x.target)+'" aria-label="'+safe(x.name)+'"></progress>':'')+button('tab','career',d.ready?t('Ziele · ','Goals · ')+d.ready+' '+t('bereit','ready'):t('Karriereziele','Career goals'),{css:d.ready?'primary small':'small'})+'</div>';
+}
+function goalsPanel(){
+ const t=opsText,d=Career.careerGoalsBrief(),x=d.tracked;
+ const bar=(value,target,name)=>'<progress max="'+target+'" value="'+Math.max(0,Math.min(value,target))+'" aria-label="'+safe(name)+'"></progress>';
+ const goal=(a,track)=>'<div class="goal-row '+(a.claimed?'goal-complete':a.ready?'goal-ready':'')+'"><div class="goal-title"><strong>'+t('Stufe ','Tier ')+a.tier+' · '+goalNumber(a.target,track.unit)+'</strong><span class="pill '+(a.claimed||a.ready?'good':'')+'">'+(a.claimed?t('Erreicht','Claimed'):a.ready?t('Bereit','Ready'):a.unlocked?t('Aktiv','Active'):t('Gesperrt','Locked'))+'</span></div>'+bar(a.value,a.target,track.name+' '+a.tier)+'<small>'+goalNumber(Math.min(a.value,a.target),track.unit)+' / '+goalNumber(a.target,track.unit)+' · '+safe(a.reward)+'</small>'+(!a.claimed&&a.unlocked?'<div class="goal-actions">'+button('director-goals','track-'+a.id,x?.id===a.id?t('Verfolgt','Tracking'):t('Verfolgen','Track'),{disabled:x?.id===a.id})+button('director-goals','claim-'+a.id,t('Belohnung abholen','Claim reward'),{primary:a.ready,disabled:!a.ready})+'</div>':'')+'</div>';
+ const tracks=d.tracks.map(track=>{const n=track.goals.filter(a=>a.claimed).length;return '<details class="card stack goal-track" data-keep="goals-'+track.id+'"><summary><strong>'+safe(track.name)+'</strong><span class="pill">'+n+'/'+track.goals.length+'</span></summary>'+track.goals.map(a=>goal(a,track)).join('')+'</details>'}).join('');
+ return '<section class="card stack goals-panel" data-no-translate><h3>'+t('Karrierepfad · Ziele & Belohnungen','Career path · goals & rewards')+'</h3><div class="goal-level"><div><strong>'+safe(d.title)+'</strong><small>'+t('Karrierestufe ','Career level ')+d.level+'</small></div><div class="goal-xp"><strong>'+goalNumber(d.levelXP,'xp')+' / '+goalNumber(d.levelTarget,'xp')+' XP</strong>'+bar(d.levelXP,d.levelTarget,t('Level-Fortschritt','Level progress'))+'</div></div><small>'+(d.nextTitle?t('Nächster Titel: ','Next title: ')+safe(d.nextTitle.name)+' · Level '+d.nextTitle.level:t('Höchster Titel erreicht. Weitere Level bleiben möglich.','Highest title reached. Further levels remain possible.'))+'</small><div class="goal-titles">'+d.titles.map(a=>'<span class="pill '+(a.earned?'good':'')+'">'+a.level+' · '+safe(a.name)+'</span>').join('')+'</div><div class="stats">'+stat(t('Ziele erreicht','Goals claimed'),d.claimed+'/'+d.total)+stat(t('Belohnungen bereit','Rewards ready'),d.ready)+'</div>'+(x?'<div class="goal-tracked card stack"><strong>'+t('Aktuelles Ziel: ','Current goal: ')+safe(x.name)+' · '+t('Stufe ','Tier ')+x.tier+'</strong>'+bar(x.value,x.target,x.name)+'<small>'+goalNumber(Math.min(x.value,x.target),x.unit)+' / '+goalNumber(x.target,x.unit)+' · '+safe(x.reward)+'</small>'+button('director-goals','claim-'+x.id,t('Belohnung abholen','Claim reward'),{primary:x.ready,disabled:!x.ready})+'</div>':'<p>'+t('Alle Ziele abgeschlossen.','All goals completed.')+'</p>')+'<p class="character-help">'+t('Ziele steigen stufenweise. Hole erreichte Belohnungen einmalig ab: Sie wirken dauerhaft auf die echte Simulation. Bestehende Karrieren behalten XP und Fortschritt.','Goals advance by tiers. Claim each earned reward once: it permanently affects the simulation. Existing careers retain XP and progress.')+'</p><div class="goal-tracks">'+tracks+'</div></section>';
+}
 function planningForecast(site,d){
  const t=opsText;let cursor=g.t;
  const rows=d.rows.slice(0,20).map(row=>{
@@ -440,7 +452,7 @@ function presentHeader(site) {
     stat('Standorte',String(g.sites.length))+stat('Beschäftigte',String(g.sites.reduce((sum,branch)=>sum+branch.people.length,0)))+
     stat('Versand aus Lager',number(g.shipped)));
   el('site-title').textContent=meta.name;
-  mount('career-hud',careerHUD()+'<div class="character-hud" data-no-translate>'+characterPortrait(Career.characterBrief().classId,true)+button('tab','career',opsText('Charakter: ','Character: ')+Career.characterBrief().name,{css:'small'})+'</div>');
+  mount('career-hud',careerHUD()+'<div class="character-hud" data-no-translate>'+characterPortrait(Career.characterBrief().classId,true)+button('tab','career',opsText('Charakter: ','Character: ')+Career.characterBrief().name,{css:'small'})+'</div>'+goalsHUD());
   mount('command-center',renderCommandCenter(site));
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
@@ -783,7 +795,7 @@ function render(force=false) {
     const typing=control&&el('other-pane').contains(control)&&/INPUT|SELECT/.test(control.tagName);
     if(force||!typing) {
       const [title,detail]=headlines[pane];
-      mount('other-pane',(pane==='layout'?'':heading(title,detail))+(pane==='career'?characterPanel():'')+screens[pane](site));
+      mount('other-pane',(pane==='layout'?'':heading(title,detail))+(pane==='career'?goalsPanel()+characterPanel():'')+screens[pane](site));
     }
     if(pane==='warehouse') refreshQuote();
   }
@@ -1197,6 +1209,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
+    case 'director-goals': Career.decide('goals',key);break;
     case 'director-character': {const id=String(key),before=Career.characterBrief();if(id.startsWith('class-')){const choice=before.classes.find(x=>x.id===id.slice(6));if(!choice?.enabled||!confirm(choice.name+' — '+opsText('Dauerhaft für diese Karriere wählen?','Choose permanently for this career?')))break;}Career.decide('character',key);const after=Career.characterBrief();if(after.classId!==before.classId)alertUser(opsText('Charakter gewählt: ','Character selected: ')+after.name);else if(after.points<before.points)alertUser(opsText('Attribut verbessert.','Attribute upgraded.'));break;}
     case 'director-keystone': case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
     case 'studio-event': resolveStudioEvent(g,site);break;
