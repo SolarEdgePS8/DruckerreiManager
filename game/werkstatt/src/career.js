@@ -191,7 +191,7 @@ function levelInfo(x){const n=Math.floor(Math.sqrt(x.xp/100)),start=n*n*100,next
 function levelPerk(){return Math.min(.05,Math.floor((levelInfo(s).level-1)/5)*.01)}
 function xpSources(raw,xp){const keys=['orders','studio','management','projects','legacy'];if(raw&&keys.every(k=>validInt(raw[k],0,xp))&&keys.reduce((n,k)=>n+raw[k],0)===xp)return Object.fromEntries(keys.map(k=>[k,raw[k]]));return {orders:0,studio:0,management:0,projects:0,legacy:xp}}
 function earnXP(kind,n){n=Math.max(0,Math.min(1e12-s.xp,Math.round(n)));if(!n)return;const old=levelInfo(s).level;s.xp+=n;s.xpSources[kind]+=n;const next=levelInfo(s).level;if(next>old){note('Karrierestufe '+next+' erreicht.','Career level '+next+' reached.');notify(tr('Karrierestufe ','Career level ')+next)}}
-function orderExperience(job){const price=Math.max(0,Number(job.price)||0),spec=typeof BY_ORDER!=='undefined'?BY_ORDER[job.spec]:null;
+function orderExperience(job,workshop=s.workshop){const price=Math.max(0,Number(job.price)||0),spec=workshop?.shop?.templates?.[job.spec]??(typeof BY_ORDER!=='undefined'?BY_ORDER[job.spec]:null);
  const size=Math.max(50,Number(spec?.copies)||500),steps=spec?.route?.length??1;
  const complexity=Math.min(35,Math.round(Math.sqrt(size/100)*3+steps*5));
  const value=Math.min(95,Math.round(Math.sqrt(price)*3));
@@ -487,7 +487,7 @@ function workshopTotals(w) {
  return {
   earned:Math.round(amounts.reduce((n,[,v])=>n+Math.max(0,v),0)),
   spent:Math.round(amounts.reduce((n,[,v])=>n-Math.min(0,v),0)),
-  orderXP:jobs.filter(job=>job.phase==='paid').reduce((n,job)=>n+orderExperience(job),0),
+  orderXP:jobs.filter(job=>job.phase==='paid').reduce((n,job)=>n+orderExperience(job,w),0),
   done:jobs.filter(job=>job.phase==="paid").length,
   onTime:jobs.filter(job=>job.phase==="paid"&&job.delivered<=job.due).length,
   hours:Math.floor((w?.t||0)/30+1e-7),paidOut:w?.careerDividend||0
