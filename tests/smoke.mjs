@@ -25,3 +25,5 @@ import './native-strategy-balance.mjs';
 import './operations-depth.mjs';
 
 import './save-safety.mjs';
+
+import './legendary-career.mjs';

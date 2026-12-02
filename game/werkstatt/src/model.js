@@ -467,7 +467,7 @@ function trainingQuote(person,role){
  if(!ROLE_KEYS.includes(role))return null;
  const skill=person.memory?.skills?.[role]??0;if(skill>=40)return null;
  const affinity={precise:['quality','prepress'],quick:['print','finish'],social:['sales','supervisor'],analytical:['maintenance','buy','ship']}[staffTrait(person)].includes(role);
- return {role,cost:affinity?140:180,hours:affinity?1.5:2,points:8};
+ return {role,cost:affinity?140:180,hours:(affinity?1.5:2)*(typeof Career!=='undefined'?Career.advancedFactor('training'):1),points:8};
 }
 function trainEmployee(g,site,person,role){
  if(!person||!site.people.includes(person)||person.training||!onShift(person,g.t)||available(g,person)<=.45||site.shop.jobs.some(j=>j.task?.worker===person.id)||site.presses.some(p=>p.technician===person.id))return false;

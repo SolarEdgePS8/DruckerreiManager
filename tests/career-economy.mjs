@@ -15,15 +15,15 @@ JSON.stringify(SaveCodec.unpack(readSave()))
 `));
 simulation(saved)(`assert(Career.resume());const before=Career.progress().xp;Career.checkpoint();assert.equal(Career.progress().xp,before);assert.equal(Career.progress().xpSources.orders,before);`);
 for(const mode of ['normal','hard','hardcore']){
- const raw=structuredClone(seed);raw.mgmt.mode=mode;raw.xp=200000;delete raw.xpSources;
+ const raw=structuredClone(seed);raw.mgmt.mode=mode;raw.xp=400000;delete raw.xpSources;
  const res=JSON.parse(simulation(raw)(`
- assert(Career.resume());const p=()=>Career.progress();const base=Career.productionFactor();assert(p().levelPerk===.05);assert.equal(p().xpSources.legacy,200000);
+ assert(Career.resume());const p=()=>Career.progress();const base=Career.productionFactor();assert(p().levelPerk===.05);assert.equal(p().xpSources.legacy,400000);
  const initial=p().points;
  for(let pass=0;pass<30;pass++)for(const a of Career.brief().skills)if(a.enabled)Career.decide('skill',a.key);
- assert.equal(p().ranks,325);assert.equal(p().points,initial-p().totalCost);assert(p().points>=0);
+ assert.equal(p().ranks,525);assert.equal(p().points,initial-p().totalCost);assert(p().points>=0);
  const rate=Career.productionFactor();assert(rate>=base&&rate<=2.4);assert(Career.inspectionFactor()>=.65);assert(Career.studioBonus('preflight')>=.25);
  const before=p().xp;Career.checkpoint();assert.equal(p().xp,before);
  JSON.stringify({mode:'${mode}',base,rate,spent:p().spent,max:p().totalCost,points:p().points,level:p().level})
- `));console.log('PASS full 325-rank graph and bounds '+JSON.stringify(res));
+ `));console.log('PASS full 525-rank graph and bounds '+JSON.stringify(res));
 }
 console.log('PASS real invoice XP, size and margin weighting, no double XP, reload, legacy migration and all skill paths');

@@ -3,7 +3,7 @@ const a=simulation();
 const state=JSON.parse(a(`
 start(newFounding('Industrie',13));rentFirstSite(g,'hafen');ensureShop(g);Career.checkpoint();
 const x=()=>Career.brief().expansion, cash=()=>g.cash;
-assert.equal(Career.progress().skills,65);assert.equal(Career.progress().trophies,97);
+assert.equal(Career.progress().skills,105);assert.equal(Career.progress().trophies,129);
 Career.decide('industry','card-upgrade');assert.equal(x().cardTier,1);
 Career.decide('industry','card-upgrade');assert.equal(x().cardTier,1);
 Career.decide('industry','card-toggle');assert(x().cardOn);

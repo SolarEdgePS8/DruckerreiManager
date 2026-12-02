@@ -1092,7 +1092,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
-    case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
+    case 'director-keystone': case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
     case 'studio-event': resolveStudioEvent(g,site);break;
     case 'studio-start': studioStart(g,site,Number(key));break;
     case 'studio-train': studioTrain(g,site,key);break;
