@@ -96,6 +96,26 @@ Belastung (0–100) steigt bei Betrieb, Überstunden und Krisen, sinkt durch Ruh
 
 Save-Schema v1 bleibt erhalten; `character.v=1` wird optional migriert, validiert und zusammen mit dem bestehenden lokalen/Cloud-Spielstand gespeichert. Keine neue Datenbank, keine kostenpflichtigen Dienste. Regression: `node tests/character.mjs`, zusätzlich eingebunden in `node tests/progression.mjs`. Desktop-/Mobile-Browserabnahme und verschlüsseltes Deployment bleiben verpflichtend.
 
+## Langzeitkarriere: Ziele und Level (Entwicklungsstand 02.12.2026)
+
+Die bestehende XP- und Levelrechnung bleibt unverändert. Zehn Karrieretitel reichen vom Gründer (Level 1) bis zum Druckimperium (Level 100); weitere Level bleiben möglich. Der Karrierepfad zeigt den nächsten Titel, den aktuellen XP-Fortschritt und die erreichten Meilensteine.
+
+47 Ziele in acht separaten Zielreihen: Karrierelevel, erledigte und pünktliche Aufträge, Umsatz, bestandene Audits, Digitalprojekte, Skillränge und Standorte. Jede Reihe hat fünf oder sechs aufeinanderfolgende Stufen. Zielwerte kommen direkt aus der bestehenden Simulation. Ein freigeschaltetes Ziel kann verfolgt werden; der HUD zeigt den Fortschritt im laufenden Spiel. Erreichte Belohnungen müssen einmalig abgeholt werden; sie wirken permanent (multiplikativ zu vorhandenen Faktoren, Auditpunkte additiv) auf Kapazität, Vertrieb, Ausschussfaktor, Fixkosten, Audit, Prepress-Zeit, Verschleiß oder Materialkosten. Keine zusätzliche Geld- oder XP-Gutschrift.
+
+Das optionale Feld `careerGoals.v=1` enthält eindeutige beanspruchte Ziel-IDs und das verfolgte Ziel. Alte Spielstände übernehmen XP, Charakter, Skills und Unternehmenskennzahlen unverändert; bereits erfüllte Zielstufen können nachträglich in Reihenfolge beansprucht werden. Ungültige IDs, Duplikate und übersprungene Stufen werden beim Laden abgelehnt. Keine neue Datenbank oder kostenpflichtige Infrastruktur.
+
+Prüfung: `node tests/career-goals.mjs`, zusätzlich im Progression-Gate eingebunden. Mobile- und Release-Browsertests prüfen die Zielkarten, Fortschrittsanzeige, Auswahl, Belohnung, Neuladen und horizontale Überläufe.
+
+## Großstörungen und Wirtschaftsbalancing (Entwicklungsstand 02.12.2026)
+
+14 schwere, standortbezogene Ereignisse (Cyberangriff/ERP, Kundenverlust, Reklamation/Rückruf, Maschine, Material, Netz, Brand/Wasser, Personal, CTP/Stanzform, Farbe, Logistik, Audit, Kundenzahlungsausfall, Stammdaten) ergänzen die bestehenden CEO-Krisen und Alltagsereignisse. Ereignisse werden anhand von Spieltag, Welt-Seed, Schwierigkeit, Qualitäts-/Personalzustand und Prävention reproduzierbar ausgewählt. Ein aktiver Notfall hat Frist und Schweregrad; Reaktion kostet Geld, Eskalation kostet mehr und beeinträchtigt Ruf und Aufsichtsrat. Nach Eskalation folgt eine begrenzte Wiederanlaufphase mit reduzierten Faktoren. Kundenverlust sperrt betroffene Kundenangebote und Folgeaufträge vorübergehend. Kein realer Angriff, kein tatsächlicher Zugriff auf IT oder externe Systeme.
+
+Die Effekte greifen in Druckkapazität, laufende Auftragsaufgaben, Vorstufe, Qualitätsfaktor, Vertrieb, Materialpreise und Lieferzeiten ein. Sechs Präventionsbereiche haben je drei Investitionsstufen. HUD-Warnung, Notfallzentrale, Abhilfe, Frist, Kosten und begrenzte Historie sind zweisprachig integriert. Optionales Save-Feld `disaster.v=1`; Altstände erhalten ihre erste neue Großstörung frühestens neun Spieltage nach Migration (mindestens Tag 10). Die übrigen bestehenden Systeme bleiben erhalten.
+
+Neue öffentliche Aufträge erhalten `pricingVersion=2`: Fremdproduktionskosten 60–76 % des Budgets plus Grundkosten (statt 49 %), Vertriebsfaktor auf 1,20 begrenzt; Angebotsvorschau und Buchung verwenden dieselbe Preisfunktion. Bereits gespeicherte Angebote behalten ihre Kalkulationsversion; tatsächlich vereinbarte Preise und Zahlungen bleiben erhalten. Langzeitprüfungen prüfen alle bisherigen neun 365-Tage-Kombinationen getrennt pro Strategie/Modus (bisheriger 15-Minuten-Timeout). Gewinnniveau und Strategiestreuung sind weiterhin zu prüfen; der Test garantiert keine identische Rentabilität aller Strategien.
+
+Regression: `node tests/disasters.mjs`, zusätzlich im Progression-Gate; Browserprüfungen prüfen Notfallzentrale und Präventionsbedienung. Kein neuer Dienst, keine kostenpflichtige Infrastruktur.
+
 ## Entwicklung
 
 `game/index.html` ist der eigenständige HTML-Spielbundle. Änderungen auf einem Entwicklungsbranch erstellen, testen und per Pull Request in main übernehmen.
