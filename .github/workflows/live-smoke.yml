@@ -62,6 +62,20 @@ jobs:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: node qa/responsive.cjs
+      - name: Verify public install metadata and network-only worker
+        run: |
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const root='https://solaredgeps8.github.io/DruckereiManager-Play/';
+            const get=async path=>{const r=await fetch(root+path,{cache:'no-store'});assert(r.ok,path+' '+r.status);return r};
+            const locked=await (await get('')).text();assert(locked.includes('rel="manifest"'));assert(locked.toLowerCase().includes('staticrypt'));
+            const m=await (await get('manifest.webmanifest')).json();assert.equal(m.display,'standalone');assert.equal(m.start_url,'./');assert.equal(m.scope,'./');
+            for(const size of [192,512]){const data=Buffer.from(await (await get('icon-'+size+'.png')).arrayBuffer());assert.equal(data.readUInt32BE(16),size);assert.equal(data.readUInt32BE(20),size)}
+            const sw=await (await get('sw.js')).text();assert(!/caches\.open|respondWith|localStorage/.test(sw));
+            console.log('PASS install manifest, locked wrapper, both PNG icons, no service-worker credential or game-data cache');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
       - name: Verify published cloud beta configuration and real authentication rejection
         env:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}

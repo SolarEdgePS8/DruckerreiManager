@@ -350,6 +350,19 @@ function customerPanel(site){
  const t=opsText,rows=[...(site.shop.customers??[])].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
  return '<details class="card stack" data-keep="customers" data-no-translate><summary>'+t('Kundenhistorie','Customer history')+' · '+(site.shop.customers??[]).length+'</summary>'+ (rows.map(r=>'<div class="news-line"><span>'+safe(r.client)+' · '+r.orders+' '+t('Aufträge','jobs')+' · '+Math.round(r.clean/r.orders*100)+'% '+t('fehlerfrei & pünktlich','clean & on time')+'</span><strong>'+money(r.revenue)+'</strong></div>').join('')||'<p>'+t('Noch keine bezahlten Kundenaufträge.','No paid customer jobs yet.')+'</p>')+'</details>'
 }
+let pwaInstallEvent=null;
+if(typeof window!=='undefined'){
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pwaInstallEvent=event});
+ // Restrict registration to the known public release, never private dev/ZIP contexts.
+ if(location.protocol==='https:'&&location.hostname==='solaredgeps8.github.io'&&location.pathname.startsWith('/DruckereiManager-Play/')){
+  const link=document.createElement('link');link.rel='manifest';link.href='/DruckereiManager-Play/manifest.webmanifest';document.head.append(link);
+  const icon=document.createElement('link');icon.rel='apple-touch-icon';icon.href='/DruckereiManager-Play/icon-192.png';document.head.append(icon);
+  navigator.serviceWorker?.register('/DruckereiManager-Play/sw.js',{scope:'/DruckereiManager-Play/'}).catch(()=>{});
+ }
+}
+function pwaHelp(){
+ const t=opsText;return '<details class="card stack" data-no-translate data-keep="pwa"><summary>'+t('Als Web-App installieren','Install as web app')+'</summary><p>'+t('iPhone: Safari → Teilen → Zum Home-Bildschirm. Android: Browsermenü → App installieren. Internetverbindung erforderlich. Die App speichert keine zusätzlichen Zugangsdaten.','iPhone: Safari → Share → Add to Home Screen. Android: browser menu → Install app. Internet required. No extra credentials stored.')+'</p>'+button('pwa-install','',t('Installation öffnen','Open install prompt'),{disabled:!pwaInstallEvent})+'</details>'
+}
 function worldPanel(site){
  const t=opsText,w=worldState(g);if(!g.living?.enabled)return '';
  const actions=worldActions(g,site),btn=a=>button('world-action',a.key,t(a.de,a.en)+' · '+money(a.cost),{disabled:!a.enabled});
@@ -370,7 +383,7 @@ function livingPanel(site){
  const settings='<label class="field">'+t('3D-Grafik','3D graphics')+selectChange('graphics','','',option('auto',t('Automatisch','Automatic'),!document.documentElement.dataset.graphics||document.documentElement.dataset.graphics==='auto')+option('eco',t('Sparmodus','Eco mode'),document.documentElement.dataset.graphics==='eco')+option('high',t('Detail','Detail'),document.documentElement.dataset.graphics==='high'))+'</label>';
  const actions=livingActions(g,site).map(a=>button('living-action',a.key,t(a.de,a.en)+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled,primary:a.key==='enable'})).join('');
  const news=l?.news?.slice(0,4).map(n=>'<p>'+t('Tag ','Day ')+n.day+' · '+safe(LIVING_NEWS[n.index][Career.language()==='en'?1:0])+'</p>').join('')??'';
- return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+settings+'<div class="living-actions">'+actions+'</div>'+news+'</section>'+worldPanel(site)
+ return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+settings+'<div class="living-actions">'+actions+'</div>'+news+'</section>'+worldPanel(site)+pwaHelp()
 }
 function livingAdvice(site){
  const t=opsText,d=dispatchOverview(g,site);
@@ -1071,6 +1084,7 @@ document.addEventListener('click',event=>{
       break;
     }
     case 'living-retain': case 'living-decline': if(!livingRetention(g,site,site.people.find(x=>x.id===Number(key)),act==='living-retain'))alertUser(opsText('Angebot nicht mehr verfügbar.','Offer no longer available.'));break;
+    case 'pwa-install': if(pwaInstallEvent){const event=pwaInstallEvent;pwaInstallEvent=null;event.prompt().catch(()=>{});}break;
     case 'world-action': if(!worldAction(g,site,key))alertUser(opsText('Aktion derzeit nicht möglich.','Action unavailable.'));break;
     case 'living-action': if(!livingAction(g,site,key))alertUser(opsText('Aktion derzeit nicht möglich.','Action unavailable.'));break;
     case 'supplier-order': {const [sku,kind]=String(key).split('/');if(!orderSupplies(g,site,sku,kind))alertUser(opsText('Bestellung nicht möglich.','Purchase unavailable.'));break;}
