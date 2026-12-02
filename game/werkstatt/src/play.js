@@ -45,6 +45,7 @@ applyTheme();
 
 const findSite=()=>g?.sites.find(site=>site.id===g.selected)??g?.sites[0];
 const headlines={
+  career:['Karriere','Talente und Meisterschaften'],
   director:['Betriebsleitung','Personal, Investitionen und Fähigkeiten im laufenden Betrieb'],
   studio:['Vorstufenstudio','Kundenprojekte, Workflow-Automation und digitale Freigaben'],
   layout:['Grundriss',''],
@@ -315,6 +316,7 @@ function presentHeader(site) {
     stat('Standorte',String(g.sites.length))+stat('Beschäftigte',String(g.sites.reduce((sum,branch)=>sum+branch.people.length,0)))+
     stat('Versand aus Lager',number(g.shipped)));
   el('site-title').textContent=meta.name;
+  mount('career-hud',careerHUD());
   el('save-status').textContent=saveMessage;
   mount('site-summary',stat('Standortkosten je Stunde',money(siteFixed(site)))+stat('Vor Ort versandbereit',String(count(site.goods))));
   el('detail-nav').hidden=!detailOpen;
@@ -627,7 +629,7 @@ function renderMoney(site) {
     '<details class="card job-more" data-keep="finance-entries"><summary>Buchungen</summary><div class="table-wrap"><table><thead><tr><th>Zeit</th><th>Standort</th><th>Buchung</th><th>Betrag</th></tr></thead><tbody>'+
     (rows||'<tr><td colspan="4">Noch keine Buchungen</td></tr>')+'</tbody></table></div></details>';
 }
-const screens={ director:renderDirector, studio:renderStudio, layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
+const screens={ career:renderCareer, director:renderDirector, studio:renderStudio, layout:layoutCard,machines:renderMachines,staff:renderStaff,warehouse:renderWarehouse,regions:renderRegions,market:renderMarket,money:renderMoney };
 
 function render(force=false) {
   if(!force&&Date.now()<holdRenderUntil)return;
@@ -657,7 +659,7 @@ function render(force=false) {
 
 function switchPane(key) {
   if(!['desk','hall'].includes(key)&&!(key in screens))return;
-  detailOpen=key in screens&&key!=='layout';
+  detailOpen=key in screens&&!['layout','career','director','studio'].includes(key);
   pane=key;
   render(true);
   window.scrollTo(0,0);

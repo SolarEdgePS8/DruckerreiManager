@@ -21,7 +21,7 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: node tests/smoke.mjs && node tests/tycoon.mjs && node tests/ceo.mjs && node tests/cloud-client.mjs
+      - run: node tests/smoke.mjs && node tests/tycoon.mjs && node tests/ceo.mjs && node tests/modes.mjs && node tests/progression.mjs && node tests/cloud-client.mjs
       - name: Install pinned encryption tool
         run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/encrypt-tool" staticrypt@3.5.4 yargs@17.7.2
 

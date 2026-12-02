@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {simulation} from './native-harness.mjs';
+const a=simulation();
+const old=JSON.parse(a(`
+ start(newFounding('Talents',13));rentFirstSite(g,'hafen');ensureShop(g);Career.checkpoint();
+ const v=readSave();v.xp=100000;v.skills=['lean'];delete v.skillRanks;JSON.stringify(v);
+`));
+const b=simulation(old);
+const updated=JSON.parse(b(`
+ assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,1);
+ const before=Career.productionFactor(),points=Career.progress().points;
+ Career.decide('skill','lean');assert(Career.productionFactor()>before);
+ assert.equal(Career.progress().points,points-2);
+ for(let j=0;j<10;j++)Career.decide('skill','lean');
+ assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);
+ const capped=Career.progress().points;Career.decide('skill','lean');assert.equal(Career.progress().points,capped);
+ Career.decide('skill','auto');assert.equal(Career.brief().skills.find(s=>s.key==='auto').rank,0);
+ Career.decide('skill','maint');Career.decide('skill','auto');Career.decide('skill','auto');Career.decide('skill','auto');
+ assert.equal(Career.brief().skills.find(s=>s.key==='auto').rank,2);
+ const site=g.sites[0],base=studioFactor(site,'preflight',g.t);
+ Career.decide('skill','preflight-specialist');const r1=studioFactor(site,'preflight',g.t);
+ Career.decide('skill','preflight-specialist');assert(studioFactor(site,'preflight',g.t)<r1&&r1<base);
+ const ss=studioState(site);ss.completed=25;Career.checkpoint();
+ assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);
+ const factor=Career.studioBonus('preflight');Career.checkpoint();assert.equal(Career.studioBonus('preflight'),factor);
+ JSON.stringify(readSave());
+`));
+const resumed=simulation(updated);
+resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,140);`);
+const invalid=structuredClone(updated);invalid.skillRanks.lean=6;
+simulation(invalid)(`assert.equal(Career.progress().ranks,0);`);
+const overspent=structuredClone(updated);overspent.xp=0;
+simulation(overspent)(`assert.equal(Career.progress().ranks,0);`);
+console.log('PASS legacy ranks, rank costs, cap, prerequisites, real multipliers, trophy idempotence, save roundtrip and invalid rank rejection');

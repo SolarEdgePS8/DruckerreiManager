@@ -36,11 +36,13 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profile/);
     assert.equal(await button('tab','hall').innerText(),'Factory floor');
     await p.locator('#account-close').click();
-    assert(await p.locator('.career-shortcut').count()>0); // native order/workbench integration
-    for(const key of ['desk','layout','studio','director','machines','staff','warehouse','regions','market','money','hall']){
+    assert(await p.locator('.career-shortcut').count()>0);
+    assert(await p.locator('.career-hud').isVisible());assert(await p.locator('.career-hud progress').count()>=1);
+    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),28);assert.equal(await p.locator('.career-pips').count(),28);assert.equal(await p.locator('.career-trophy').count(),48); // native order/workbench integration
+    for(const key of ['desk','layout','studio','director','career','machines','staff','warehouse','regions','market','money','hall']){
      if(!(await button('tab',key).count()))await button('detail-nav').click();
      await button('tab',key).click();
-     const expected={studio:'Prepress studio',director:'Management',machines:'Machine fleet',staff:'Staff',warehouse:'Warehouse & transport',regions:'Sites',market:'Sales',money:'Finances'}[key];
+     const expected={studio:'Prepress studio',director:'Management',career:'Career',machines:'Machine fleet',staff:'Staff',warehouse:'Warehouse & transport',regions:'Sites',market:'Sales',money:'Finances'}[key];
      if(expected)assert.equal(await p.locator('#other-pane h2').first().innerText(),expected,name+' translated '+key);
      if(key==='layout')assert.equal(await p.locator('#other-pane h2').first().innerText(),'Factory layout',name+' translated layout');
      if(key==='hall')assert.equal(await p.locator('#hall-pane h2').first().innerText(),'Workbench',name+' translated hall');

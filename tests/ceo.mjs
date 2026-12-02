@@ -6,5 +6,5 @@ assert.equal(readSave().mgmt.quality,80);Career.decide('ceo','overtime');assert(
 for(let i=0;i<65;i++){g.t+=24*HOUR;Career.checkpoint();}
 let saved=readSave();assert.equal(saved.day,66);assert(saved.mgmt.auditPass+saved.mgmt.auditFail>=6);
 assert(saved.mgmt.misses>=3&&saved.mgmt.fired);assert(g.careerEnded);
-assert.equal(Career.brief().skills.length,28);assert.equal(Career.brief().trophies.length,33);
+assert.equal(Career.brief().skills.length,28);assert.equal(Career.brief().trophies.length,48);
 `);console.log('PASS native clock, hardcore costs, audit cycle, investor reviews, dismissal, skills and trophies');

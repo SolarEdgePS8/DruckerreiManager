@@ -83,27 +83,45 @@ function studioFactor(site,action,time){
  for(const [key,track] of Object.entries(STUDIO_TRACKS))if(track[2].includes(action))return (1-(site.studio?.skills[key]||0)*.1)*(site.studio?.slowUntil>time?1.25:1)*careerStudioBonus(action);
  return 1;
 }
+const careerLabels={production:['Produktion','Production'],finance:['Finanzen','Finance'],management:['Betriebsleitung','Management'],prepress:['Druckvorstufe','Prepress']};
+const careerText=(de,en)=>Career.language()==='en'?en:de;
+function careerMeter(value,target,label){
+ const pct=Math.max(0,Math.min(100,target?100*value/target:0));
+ return '<progress class="career-meter" max="100" value="'+pct.toFixed(2)+'" aria-label="'+safe(label)+'"></progress>';
+}
 function careerTree(d,groups){
- const labels={production:['Produktion','Production'],finance:['Finanzen','Finance'],management:['Betriebsleitung','Management'],prepress:['Druckvorstufe','Prepress']};
- const t=(de,en)=>Career.language()==='en'?en:de;
- return '<div class="career-tree">'+groups.map(group=>'<section class="card stack career-track"><h3>'+t(...labels[group])+'</h3>'+d.skills.filter(a=>a.group===group).map(a=>{
- const prior=d.skills.find(x=>x.key===a.prior);
- return '<div class="career-node '+(a.owned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.owned?t('Aktiv','Active'):a.cost+' SP')+'</div><small>'+safe(a.effect)+'</small>'+(prior&&!prior.owned?'<small>'+t('Voraussetzung: ','Requires: ')+safe(prior.label)+'</small>':'')+button('director-skill',a.key,a.owned?t('Freigeschaltet','Unlocked'):t('Skill freischalten','Unlock skill'),{disabled:!a.enabled})+'</div>';
- }).join('')+'</section>').join('')+'</div>';
+ const t=careerText;
+ return '<div class="career-tree" data-no-translate>'+groups.map(group=>{
+ const skills=d.skills.filter(a=>a.group===group).sort((a,b)=>a.depth-b.depth),maxDepth=Math.max(...skills.map(a=>a.depth));
+ return '<section class="card stack career-track"><div class="card-title"><h3>'+t(...careerLabels[group])+'</h3>'+pill(skills.reduce((n,a)=>n+a.rank,0)+'/'+skills.length*5)+'</div>'+Array.from({length:maxDepth+1},(_,depth)=>'<div class="career-tier"><small>'+t('Talentstufe ','Talent tier ')+(depth+1)+'</small>'+skills.filter(a=>a.depth===depth).map(a=>{
+ const prior=d.skills.find(x=>x.key===a.prior),locked=prior&&prior.rank<a.required,full=a.rank===a.maxRank;
+ return '<div class="career-node '+(a.owned?'career-owned':'')+(full?' career-master':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(t('Rang ','Rank ')+a.rank+'/'+a.maxRank)+'</div><div class="career-pips" aria-hidden="true">'+Array.from({length:a.maxRank},(_,k)=>'<i class="'+(k<a.rank?'filled':'')+'"></i>').join('')+'</div><small>'+t('Grundwirkung: ','Base effect: ')+safe(a.effect)+'</small>'+(a.owned?'<small>'+t('Wirkungsfaktor ','Effect multiplier ')+a.strength.toFixed(2)+'×</small>':'')+(locked&&!full?'<small>'+t('Benötigt: ','Requires: ')+safe(prior.label)+' · '+t('Rang ','Rank ')+a.required+'</small>':'')+button('director-skill',a.key,full?t('Gemeistert','Mastered'):t(a.owned?'Rang steigern':'Freischalten',a.owned?'Upgrade rank':'Unlock')+' · '+a.cost+' SP',{disabled:!a.enabled,primary:a.enabled})+'</div>';
+ }).join('')+'</div>').join('')+'</section>';
+ }).join('')+'</div>';
 }
 function careerTrophies(d){
- const t=(de,en)=>Career.language()==='en'?en:de;
+ const t=careerText;
  const labels={studioPay:t('Studiohonorar','Studio fees'),incidentCost:t('Störungskosten','Incident costs'),studioSpeed:t('Vorstufenzeit','Prepress time'),sales:t('Auftragsumsatz','Order revenue'),quality:t('Qualitätsrisiko','Quality risk'),capacity:t('Kapazität','Capacity')};
- return '<div class="career-tree">'+d.trophies.map(a=>'<article class="card stack career-trophy '+(a.earned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.earned?t('Erreicht','Earned'):t('Offen','Locked'))+'</div><small>'+safe(a.goal)+'</small>'+(a.reward?'<small>'+t('Dauerbonus: ','Permanent bonus: ')+(['incidentCost','studioSpeed','quality'].includes(a.reward[0])?'−':'+')+Math.round(a.reward[1]*100)+' % '+labels[a.reward[0]]+'</small>':'')+'</article>').join('')+'</div>';
+ function trophy(a){const m=a.progress;return '<article class="card stack career-trophy '+(a.earned?'career-owned':'')+'"><div class="card-title"><strong>'+safe(a.label)+'</strong>'+pill(a.earned?t('Erreicht','Earned'):m?['','I','II','III'][m.tier]:t('Offen','Locked'))+'</div><small>'+safe(a.goal)+'</small>'+(m?careerMeter(m.value,m.target,a.label)+'<small>'+Math.min(m.value,m.target)+' / '+m.target+'</small>':'')+(a.reward?'<small>'+t('Dauerbonus: ','Permanent bonus: ')+(['incidentCost','studioSpeed','quality'].includes(a.reward[0])?'−':'+')+Math.round(a.reward[1]*100)+' % '+labels[a.reward[0]]+'</small>':'')+'</article>'}
+ const families=[...new Set(d.trophies.filter(a=>a.progress).map(a=>a.progress.family))];
+ return '<div class="stack" data-no-translate>'+families.map(f=>'<div class="career-tree">'+d.trophies.filter(a=>a.progress?.family===f).map(trophy).join('')+'</div>').join('')+'<details class="card" data-keep="career-legacy-trophies"><summary>'+t('Klassische Erfolge','Classic achievements')+' · '+d.trophies.filter(a=>!a.progress&&a.earned).length+'/'+d.trophies.filter(a=>!a.progress).length+'</summary><div class="career-tree">'+d.trophies.filter(a=>!a.progress).map(trophy).join('')+'</div></details></div>';
+}
+function careerHUD(){
+ const t=careerText,d=Career.progress(),n=d.next;
+ return '<section class="career-hud" data-no-translate><div class="career-level"><strong>'+d.level+'</strong><small>'+t('Stufe','Level')+'</small></div><div class="career-xp"><div class="career-line"><strong>'+t('Unternehmerkarriere','Entrepreneur career')+'</strong><small>'+d.xp+' XP</small></div>'+careerMeter(d.levelXP,d.levelTarget,t('Fortschritt zur nächsten Stufe','Progress to next level'))+'<small>'+d.levelXP+' / '+d.levelTarget+' XP · '+d.ranks+'/'+d.maxRanks+' '+t('Talentränge','talent ranks')+'</small></div><div class="career-next">'+(n?'<small>'+t('Nächste Meisterschaft','Next mastery')+' · '+safe(n.metric)+'</small>'+careerMeter(n.value,n.target,n.metric)+'<small>'+Math.min(n.value,n.target)+' / '+n.target+'</small>':'<small>'+t('Alle Meisterschaften erreicht','All masteries earned')+'</small>')+'</div><div class="career-buttons">'+button('tab','career',d.points+' SP · '+t('Talente','Talents'),{primary:d.points>0})+button('tab','career',d.earned+'/'+d.trophies+' '+t('Trophäen','Trophies'))+'</div></section>';
 }
 function careerShortcut(site){
- const t=(de,en)=>Career.language()==='en'?en:de,d=Career.progress();
+ const t=careerText;
  const stages=['preflight','proof','ctp','approval'];const factor=stages.reduce((n,k)=>n+studioFactor(site,k,g.t),0)/stages.length;
- return '<div class="bench-team career-shortcut"><span>'+d.xp+' XP · '+d.points+' SP · '+d.earned+'/'+d.trophies+' '+t('Trophäen','trophies')+'</span>'+button('tab','director',t('Karriere & Fortschritt','Career & progression'),{css:'small subtle'})+button('tab','studio',t('Vorstufe','Prepress')+' '+Math.round(factor*100)+' % '+t('Zeit','time'),{css:'small subtle'})+'</div>';
+ return '<div class="bench-team career-shortcut" data-no-translate>'+button('tab','career',t('Talente & Trophäen','Talents & trophies'),{css:'small subtle'})+button('tab','studio',t('Vorstufe','Prepress')+' '+Math.round(factor*100)+' % '+t('Zeit','time'),{css:'small subtle'})+'</div>';
 }
 function careerOverview(d){
- const t=(de,en)=>Career.language()==='en'?en:de;
- return '<section class="card career-overview"><div class="stats">'+stat(t('Erfahrung','Experience'),d.xp+' XP')+stat(t('Freie Skillpunkte','Available skill points'),String(d.points))+stat(t('Aktive Skills','Active skills'),d.skills.filter(x=>x.owned).length+'/'+d.skills.length)+stat(t('Trophäen','Trophies'),d.trophies.filter(x=>x.earned).length+'/'+d.trophies.length)+'</div><div class="inline">'+button('tab','director',t('Betriebsleitung','Management'))+button('tab','studio',t('Vorstufenstudio','Prepress studio'))+button('tab','desk',t('Aufträge','Orders'))+'</div></section>';
+ const t=careerText,q=Career.progress();
+ return '<section class="card career-overview" data-no-translate><div class="stats">'+stat(t('Karrierestufe','Career level'),String(q.level))+stat(t('Freie Skillpunkte','Available skill points'),String(d.points))+stat(t('Talentränge','Talent ranks'),q.ranks+'/'+q.maxRanks)+stat(t('Trophäen','Trophies'),q.earned+'/'+q.trophies)+'</div><div class="inline">'+button('tab','career',t('Talentbaum & Meisterschaften','Talent tree & masteries'))+button('tab','director',t('Betriebsleitung','Management'))+button('tab','studio',t('Vorstufenstudio','Prepress studio'))+button('tab','desk',t('Aufträge','Orders'))+'</div></section>';
+}
+function renderCareer(){
+ const t=careerText,d=Career.brief();
+ return '<div class="stack" data-no-translate>'+careerOverview(d)+'<article class="card stack"><h3>'+t('Talentbaum','Talent tree')+'</h3><p class="muted">'+t('Je 100 XP erhältst du einen Skillpunkt. Jeder Skill hat fünf Ränge. Folgeränge kosten mehr Punkte und benötigen höhere Vorgängerränge. Rang 1 liefert die Grundwirkung, weitere Ränge jeweils 15 % davon.','Earn one skill point per 100 XP. Each talent has five ranks. Higher ranks cost more points and require higher prerequisite ranks. Rank 1 grants the base effect; each further rank adds 15% of that effect.')+'</p>'+careerTree(d,['production','finance','management','prepress'])+'</article><article class="card stack"><h3>'+t('Meisterschaften & Trophäen','Masteries & trophies')+'</h3><p class="muted">'+t('Meisterschaften haben drei Stufen und gewähren einmalige dauerhafte Boni.','Masteries have three tiers and grant permanent, one-time bonuses.')+'</p>'+careerTrophies(d)+'</article></div>';
 }
 function renderStudio(site){
  const s=studioState(site),row=studioRow(g,site),a=s.active,d=Career.brief();
@@ -121,8 +139,8 @@ function renderDirector(){
  const d=Career.brief();if(!d)return '';
  const card=(title,body)=>'<article class="card stack"><h3>'+title+'</h3>'+body+'</article>';
  const choices=d.actions.map(a=>button('director-ceo',a.key,a.label+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled})).join('');
- const skills=careerTree(d,['production','finance','management','prepress']);
- const trophies=careerTrophies(d);
+ const skills=careerTree(d,['management']);
+ const trophies=button('tab','career',careerText('Alle Meisterschaften ansehen','View all masteries'));
  const metrics=card('Betriebsrat und Beirat','<div class="stats">'+d.metrics.map(([label,value])=>stat(label,value)).join('')+'</div><p>'+safe(d.crisis)+'</p>');
  const investments=card('Unternehmen','<div class="inline">'+d.business.map(a=>button('director-biz',a.key,a.label,{disabled:!a.enabled})).join('')+'</div>');
  const journal=card('Chronik',d.events.map(e=>'<p>Tag '+e.day+' · '+safe(e.text)+'</p>').join('')||'<p>Noch keine Entscheidungen.</p>');

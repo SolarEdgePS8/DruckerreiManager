@@ -3,6 +3,7 @@
 // account panel, including text added later by the simulation renderers.
 (()=>{
  const pairs={
+"Karriere":"Career","Talente und Meisterschaften":"Talents and masteries",
 "Barcode-Freigabe für Pharmaverpackung":"Pharmaceutical barcode approval",
 "Der Datenmatrixcode liegt zu nah an der Stanzkontur. Die Verifikation muss vor Druckfreigabe wiederholt werden.":"The Data Matrix code is too close to the die line. Verification must be repeated before print approval.",
 "Ruhezone anpassen und Code verifizieren":"Adjust quiet zone and verify code",

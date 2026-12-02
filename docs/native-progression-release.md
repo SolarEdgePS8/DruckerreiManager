@@ -15,3 +15,11 @@ DEPLOY_TOKEN must be scoped to SolarEdgePS8/DruckereiManager-Play, repository Co
 Content: 28 career skills, 33 trophies, 15 rotating studio commissions; six trophy types grant bonuses. The same career state is visible in the order desk and workbench. Predictive maintenance affects real press wear. Profile and company names are kept out of the translation layer. A failed gate must be corrected and rerun, not overridden.
 
 Profile-switch behavior: the account dialog remains open intentionally so the active profile and save metadata can be verified; close the dialog before navigating the main screen. The browser test checks this modal sequence and persistent language after re-unlocking.
+
+## Ranked career / mastery release
+
+- 28 talents × five ranks = 140 rank purchases. Rank one preserves existing effects and costs; subsequent ranks cost base cost + current rank. Each additional rank adds 15% of base effect; integer management metrics round to the nearest point. Prerequisite rank rises to a maximum of three. No paid services, no separate economy. XP remains earned from native deliveries, studio work and CEO reviews. Levels follow square XP thresholds (100 × level²), independent of spent points.
+- Five mastery families, three tiers each (48 total trophies). Milestone rewards add 1/2/3 percentage points once per earned tier, persist by ID and affect actual game formulas. The career HUD and dedicated career screen use the native theme and responsive layout.
+- Save schema remains v1: missing skillRanks migrates each owned skill to rank 1. New rank maps must have known owned IDs, integer ranks 1–5, sufficient XP and valid prerequisites. Local and cloud import share normalization.
+- Release checks: tests/progression.mjs covers upgrade prices, maximum rank, prerequisites, actual capacity/preflight changes, old-save migration, persisted trophies, duplicate reward prevention and invalid saves. Responsive QA checks the HUD and career tree in all four existing browser profiles. The existing encrypted release gate remains mandatory.
+- The deployment token was corrected by the owner; run 46820815051 completed successfully on its second attempt. Never store tokens in source. No destructive history rewrites.

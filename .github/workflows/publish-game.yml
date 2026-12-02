@@ -41,6 +41,9 @@ jobs:
       - name: Unified difficulty and production mechanics regression
         run: node tests/modes.mjs
 
+      - name: Ranked career and mastery regression
+        run: node tests/progression.mjs
+
       - name: Cloud client unit checks
         run: node tests/cloud-client.mjs
 
