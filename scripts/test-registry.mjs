@@ -13,6 +13,7 @@ export const REGISTRY=Object.freeze({
   "large-saves.mjs",
   "legendary-career.mjs",
   "living-industry.mjs",
+  "load-order.mjs",
   "modes.mjs",
   "operations-depth.mjs",
   "progression.mjs",
