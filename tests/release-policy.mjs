@@ -42,4 +42,12 @@ fail('manual run from other repository',f=>{manual(f);f.runs['mobile-touch.yml']
 fail('manual run for old SHA',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_sha=sha('e')});
 fail('manual run still running',f=>{manual(f);f.runs['mobile-touch.yml'][0].status='in_progress'});
 fail('manual run without independent review',f=>{manual(f);f.reviews=[]});
+const owner=f=>{f.pr.merged_by={login:'SolarEdgePS8'};f.reviews=[];f.runs={};f.artifacts=[];};
+pass('authenticated owner merge uses exact-main CI',owner);
+fail('owner path still rejects stale main',f=>{owner(f);f.currentMain=sha('e')});
+fail('owner path still rejects different merged tree',f=>{owner(f);f.sourceTree=sha('e')});
+fail('owner path still rejects direct push',f=>{owner(f);f.pr.merged=false});
+fail('owner path still rejects unresolved review',f=>{owner(f);f.reviews=[{id:1,user:{login:'epitonius-coder'},state:'CHANGES_REQUESTED'}]});
+fail('collaborator cannot authorize owner path',f=>{owner(f);f.pr.merged_by.login='epitonius-coder'});
+fail('owner author alone cannot authorize release',f=>{owner(f);delete f.pr.merged_by});
 console.log(count+' release-policy cases passed');

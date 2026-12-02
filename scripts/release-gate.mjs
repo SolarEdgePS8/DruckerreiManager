@@ -1,4 +1,4 @@
-import {REQUIRED_WORKFLOWS,latestEvidenceRun,validateReleaseEvidence} from './release-policy.mjs';
+import {REQUIRED_WORKFLOWS,isOwnerMerged,latestEvidenceRun,validateReleaseEvidence} from './release-policy.mjs';
 const repo=process.env.GITHUB_REPOSITORY,source=process.env.GITHUB_SHA,token=process.env.GH_TOKEN;
 if(repo!=='SolarEdgePS8/DruckerreiManager'||!token)throw Error('Release gate needs private source and workflow token');
 const api=process.env.GITHUB_API_URL || 'https://api.github.com';
@@ -39,7 +39,9 @@ if(ancestry.behind_by!==0||ancestry.ahead_by<1)throw Error('Tested head does not
 const headCommit=await get(prefix+'/git/commits/'+pr.head.sha);
 const reviews=await pages(prefix+'/pulls/'+pr.number+'/reviews');
 const runs={};
-for(const workflow of REQUIRED_WORKFLOWS){
+// Owner-authorized merges use the exact-main CI in the publish workflow.
+// Do not make that path dependent on missing or delayed historical PR runs.
+if(!isOwnerMerged(pr))for(const workflow of REQUIRED_WORKFLOWS){
  runs[workflow]=await pages(prefix+'/actions/workflows/'+workflow+'/runs?head_sha='+pr.head.sha,'workflow_runs');
 }
 const mobile=latestEvidenceRun({repo,pr,previousMain:commit.parents[0]?.sha,runs,workflow:'mobile-touch.yml'});

@@ -3,6 +3,7 @@ export const REQUIRED_WORKFLOWS = [
   'pr-validation.yml', 'mobile-touch.yml', 'living-balance.yml'
 ];
 export const REVIEWERS = ['solaredgeps8', 'epitonius-coder'];
+export const OWNER = 'solaredgeps8';
 const login = value => String(value || '').toLowerCase();
 const repoName = value => login(typeof value==='string'?value:value?.full_name);
 const ensure = (condition, message) => { if (!condition) throw Error(message); };
@@ -12,8 +13,25 @@ export function validateReleaseEvidence({repo, source, currentMain, pr, headTree
   ensure(pr?.merged === true && pr.merge_commit_sha === source && pr.base?.ref === 'main', 'No matching merged PR for source SHA');
   ensure(login(pr.head?.repo?.full_name) === login(repo) && /^[a-f0-9]{40}$/.test(pr.head?.sha || ''), 'PR must originate in private source repository');
   ensure(/^[a-f0-9]{40}$/.test(headTree || '') && headTree === sourceTree, 'Merged tree differs from tested PR head; use up-to-date branch and squash/merge');
+  // Owner authorization is authenticated GitHub merge metadata, not a chat claim,
+  // PR comment, author name or environment flag. The publish workflow always
+  // runs the full candidate checks BEFORE this gate and before public writes.
+  if(isOwnerMerged(pr)){
+    ensure(!hasUnresolvedChanges(reviews),'An unresolved changes-requested review blocks release');
+    return {source,pr:pr.number,head:pr.head.sha,mode:'owner-authorized-merge'};
+  }
   return {source,...validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts})};
 }
+export function isOwnerMerged(pr) { return pr?.merged===true && login(pr.merged_by?.login)===OWNER; }
+function decisiveReviews(reviews) {
+  const decisive=new Map();
+  for(const review of [...reviews].sort((a,b)=>a.id-b.id)){
+    const who=login(review.user?.login);
+    if(who && ['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(review.state))decisive.set(who,review);
+  }
+  return decisive;
+}
+export function hasUnresolvedChanges(reviews){return [...decisiveReviews(reviews).values()].some(r=>r.state==='CHANGES_REQUESTED');}
 // PR checks bind the exact base; manually dispatched checks bind the exact branch/head.
 // Callers independently verify that current/previous main is an ancestor of the PR head.
 export function latestEvidenceRun({repo,pr,previousMain,runs,workflow}) {
@@ -35,13 +53,8 @@ export function validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifac
     ensure(latest?.status === 'completed' && latest.conclusion === 'success', 'Missing/latest non-green PR check: ' + workflow);
     accepted[workflow] = latest.id;
   }
-  const decisive = new Map();
-  for (const review of [...reviews].sort((a,b)=>a.id-b.id)) {
-    const who = login(review.user?.login);
-    if (!who || !['APPROVED','CHANGES_REQUESTED','DISMISSED'].includes(review.state)) continue;
-    decisive.set(who, review);
-  }
-  ensure(![...decisive.values()].some(r=>r.state==='CHANGES_REQUESTED'), 'An unresolved changes-requested review blocks release');
+  const decisive=decisiveReviews(reviews);
+  ensure(!hasUnresolvedChanges(reviews), 'An unresolved changes-requested review blocks release');
   const mobile = accepted['mobile-touch.yml'];
   const runUrl = 'https://github.com/' + repo + '/actions/runs/' + mobile;
   const approved = [...decisive.entries()].find(([who,r]) =>

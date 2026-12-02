@@ -16,5 +16,7 @@
 - Screenshot-Artefakt / visuelle Befunde:
 - Bekannte Lücken / Rückweg:
 
-## Unabhängige Freigabe
-Der Reviewer eines anderen berechtigten Kontos bestätigt auf dem aktuellen Head per APPROVE-Review und schreibt VISUAL-QA: PASS sowie den Link zum erfolgreichen Mobile-Run nach tatsächlicher Sichtung. Keine Selbstfreigabe; kein Merge bei offenen Gates. LIVE erst nach Hash und Live-Smoke.
+## Freigabeweg
+- [ ] Standard: unabhängige APPROVE-Review mit VISUAL-QA: PASS und erfolgreichem Mobile-Run nach Sichtung.
+- [ ] Owner-Auftrag: authentifizierter Owner mergt ausdrücklich zur automatischen vollständigen Prüfung auf main; keine zweite Person erforderlich. Offene CHANGES_REQUESTED sperren. Keine ungeprüfte Veröffentlichung.
+LIVE erst nach allen Release-Tests, Pages-Hash und Live-Smoke.
