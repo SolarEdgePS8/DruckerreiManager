@@ -1,0 +1,30 @@
+name: Pull request validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check JavaScript syntax
+        run: |
+          set -euo pipefail
+          find game/werkstatt/src scripts tests qa -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print0 | xargs -0 -n 1 node --check
+      - name: Run deterministic gameplay and save regressions
+        run: |
+          set -euo pipefail
+          for test in smoke tycoon ceo modes progression cloud-client; do node "tests/$test.mjs"; done
+      - name: Build canonical standalone HTML without release secrets
+        run: |
+          node scripts/configure-cloud.mjs game/index.html
+          node --input-type=module -e 'import fs from "node:fs";import assert from "node:assert/strict";const s=fs.readFileSync("game/index.html","utf8");assert(s.includes("<style>"));assert(s.includes("data:image/jpeg;base64,"));assert(!/<script[^>]+src="(?:werkstatt\/)?(?:src|vendor)\//.test(s));assert(!/<link[^>]+href="(?:werkstatt\/)?werkstatt\.css"/.test(s));'
