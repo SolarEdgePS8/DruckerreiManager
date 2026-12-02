@@ -435,12 +435,42 @@ function stockForOrder(site,job) {
   const other=site.shop.jobs.filter(order=>job!==order&&BY_ORDER[order.spec].stock===sku).reduce((sum,order)=>sum+(order.materialReservation||0),0);
   return Math.max(0,remainingStock(site,sku)-other);
 }
+// Scheduled procurement is separate from the existing immediate emergency purchase.
+const SUPPLIER_OPTIONS={economy:{factor:.90,hours:6},standard:{factor:1,hours:3},express:{factor:1.16,hours:.5}};
+function pendingSupplies(site){return site.shop.inbound??[]}
+function inboundReserved(site,unit){return pendingSupplies(site).reduce((n,x)=>n+(STOCK[x.sku]?.unit===unit?x.qty:0),0)}
+function supplierQuote(g,site,sku,kind){
+ const stock=STOCK[sku],terms=SUPPLIER_OPTIONS[kind];if(!stock||!terms)return null;
+ const qty=stock.pack,cost=moneyRound(qty*stock.price*REGIONS[site.id].quote*marketPulse(g,site).materials*terms.factor);
+ const actual=moneyRound(cost*(typeof Career!=='undefined'?Career.costFactor('supplies'):1));
+ return {sku,kind,qty,cost,actual,due:g.t+terms.hours*HOUR};
+}
+function orderSupplies(g,site,sku,kind){
+ const q=supplierQuote(g,site,sku,kind);if(!q||pendingSupplies(site).length>=12)return false;
+ const unit=STOCK[sku].unit;
+ if(orderStockUsed(site,unit)+inboundReserved(site,unit)+q.qty>sheetCapacity(site,unit))return false;
+ if(spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)<q.actual)return false;
+ const value=-book(g,'supplies',-q.cost,site);
+ (site.shop.inbound??=[]).push({...q,value});
+ return true;
+}
+function supplierTick(g,site){
+ if(!site.shop.inbound?.length)return;
+ const waiting=[];
+ for(const q of site.shop.inbound){
+  if(q.due>g.t){waiting.push(q);continue}
+  const entry=site.shop.stock[q.sku]??{qty:0,value:0};entry.qty+=q.qty;entry.value=moneyRound(entry.value+q.value);site.shop.stock[q.sku]=entry;
+  recordDock(g,site,'loading','material',STOCK[q.sku].name);
+  report(g,site,STOCK[q.sku].name+' · Lieferung eingetroffen.');
+ }
+ site.shop.inbound=waiting;
+}
 function buySheetStock(g,site,job,expedite=false) {
   const spec=BY_ORDER[job.spec], stock=STOCK[spec.stock], calc=estimate(site,job);
   const inHand=stockForOrder(site,job);
   const qty=expedite?Math.max(stock.pack,Math.ceil((calc.base+calc.waste-inHand)/stock.pack)*stock.pack):stock.pack;
   const cost=moneyRound(qty*stock.price*REGIONS[site.id].quote*marketPulse(g,site).materials*(expedite?1.16:1));
-  const reserved=orderStockUsed(site,stock.unit);
+  const reserved=orderStockUsed(site,stock.unit)+inboundReserved(site,stock.unit);
   const shelf=sheetCapacity(site,stock.unit);
   if(spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)<cost*(typeof Career!=='undefined'?Career.costFactor('supplies'):1)||reserved+qty>shelf)return false;
   const entry=site.shop.stock[spec.stock]??{qty:0,value:0};
@@ -505,6 +535,7 @@ function startProduction(g,site,job,path) {
   const quote=productionQuote(g,site,job,press);
   choosePress(site,job,press.id);
   if(stockForOrder(site,job)<quote.need) {
+    if(pendingSupplies(site).some(q=>q.sku===spec.stock)&&stockForOrder(site,job)+pendingSupplies(site).filter(q=>q.sku===spec.stock).reduce((n,q)=>n+q.qty,0)>=quote.need)return 'Materiallieferung unterwegs. Expresskauf weiterhin manuell möglich.';
     const issue=orderAction(g,site,job,'stock');
     if(issue)return issue;
   }
@@ -1170,11 +1201,21 @@ function recordDeliveryStreak(g,site,job,late,person) {
     chatter(g,site,person,celebration,8);
   }
 }
+function customerHistory(site,client){return (site.shop.customers??[]).find(x=>x.client===client)}
+function rememberCustomer(site,job){
+ const client=BY_ORDER[job.spec]?.client;if(!client||client==='Freier Angebotsmarkt')return;
+ const list=site.shop.customers??=[];let row=customerHistory(site,client);
+ if(!row){row={client,orders:0,clean:0,late:0,revenue:0};list.push(row)}
+ row.orders++;row.clean+=Number(job.delivered<=job.due&&Boolean(job.quality?.pass)&&!job.failed);row.late+=Number(job.delivered>job.due);row.revenue=moneyRound(row.revenue+job.price);row.last=job.paid;
+ // Bounded overview; original order history remains intact.
+ if(list.length>200)list.sort((a,b)=>b.last-a.last).splice(200);
+}
 function settleInvoice(g,site,job) {
   if(job.phase==='paid'||job.phase==='cancelled')return false;
   book(g,'orderRevenue',job.price,site);
   job.phase='paid';
   job.paid=g.t;
+  rememberCustomer(site,job);
   settlePartner(g,site,job);
   site.shop.completed++;
   queueRepeatOrder(g,site,job);
@@ -1185,6 +1226,8 @@ function settleInvoice(g,site,job) {
 function orderTick(g,site,dt,closed=false) {
   if(!site.shop)return;
   const state=site.shop;
+  supplierTick(g,site);
+  staffTrainingTick(g,site);
   if(state.auditAt&&g.t>=state.auditAt) {
     state.auditAt=0;
     if(state.heat>=60||((state.shadowCount*17+Object.keys(REGIONS).indexOf(site.id)*9)%100)<state.heat/2) {
