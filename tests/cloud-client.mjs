@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-const source=readFileSync(new URL("../game/werkstatt/src/career.js",import.meta.url),"utf8").split("// CLOUD CLIENT START")[1].split("// CLOUD CLIENT END")[0];
+const text=readFileSync(new URL("../game/werkstatt/src/career.js",import.meta.url),"utf8");
+const source=text.split("// SAVE CODEC START")[1].split("// SAVE CODEC END")[0]+text.split("// CLOUD CLIENT START")[1].split("// CLOUD CLIENT END")[0];
 const CloudClient=new Function(source+"\nreturn CloudClient;")();
 const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key"};
 const rows=new Map(),calls=[];let serial=0;
@@ -42,3 +43,5 @@ a.session.expires_at=0;assert.equal((await a.read()).revision,2);
 assert.ok(calls.some(c=>c.path==="/auth/v1/token"&&c.method==="POST"));
 await a.logout();assert.equal(a.session,null);await assert.rejects(a.read());
 console.log("PASS cloud client: configuration, registration confirmation, wrong password, authentication, user isolation, cross-device read, optimistic conflict, refresh and logout (mock API)");
+
+await b.login("alice@example.test","correct");const large={v:1,day:1000,orders:Array.from({length:1500},(_,i)=>({id:i,notes:"Farbprüfung äöü – customer approval / ".repeat(30)}))};assert(Buffer.byteLength(JSON.stringify(large))>1000000);const rev=(await b.read()).revision;assert.equal((await b.write(large,rev)).revision,rev+1);assert.equal(rows.get("alice").state.encoding,"lz-utf8-v1");assert.deepEqual((await b.read()).state,large);await assert.rejects(b.write(large,rev),e=>e.conflict);assert.equal((await other.read()).state.day,99);console.log("PASS large cloud save, lossless readback, stale conflict and account isolation");

@@ -77,7 +77,42 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.locator('#profile-context').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
     await p.locator('#logout').click();await unlock();assert.equal(await p.evaluate(()=>document.documentElement.lang),'de');await button('new').click();
     assert.equal(await p.evaluate(()=>g.cash),file.cash);assert.equal(await p.locator('#company-title').innerText(),'PAPIERWERK');
-    assert.deepEqual(errors,[]);console.log('PASS '+name+' unlock, native navigation, unified balance, studio, saves, isolation and resume');
+    // Exercise a genuinely >1 MB legacy JSON import in the actual decrypted browser.
+    await p.locator('#navsaves').click();
+    const large=await p.evaluate(()=>{
+      const state=SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1')));
+      const world=state.workshop,site=world.sites[0];
+      for(let i=0;i<1200;i++){
+        const j=quoteCustom(world,site,'label',500+i,'Archiv '+i,90);
+        if(!j)throw Error('Large QA order failed '+i);
+        j.phase='paid';j.printed=500+i;
+        j.archive=Array.from({length:12},(_,k)=>({t:k*60000,text:'Auftrag '+i+' – Produktionsschritt '+k+' / Freigabe, Qualitätsprüfung, Material und Versand ✓'}));
+      }
+      return JSON.stringify(state);
+    });
+    const largeBytes=Buffer.byteLength(large),expected=JSON.parse(large);
+    assert.ok(largeBytes>1000000,name+' legacy file must exceed 1 MB');
+    p.once('dialog',d=>d.accept());
+    await p.locator('#savefile').setInputFiles({name:'large-career.json',mimeType:'application/json',buffer:Buffer.from(large)});
+    await p.waitForFunction(()=>document.querySelector('#savestatus').textContent.includes('importiert'));
+    const snapshot=await p.evaluate(()=>{
+      const raw=localStorage.getItem('druckereimanager-alpha-v1'),envelope=JSON.parse(raw);
+      return {stored:raw.length,encoding:envelope.encoding,state:SaveCodec.unpack(envelope)};
+    });
+    assert.equal(snapshot.encoding,'lz-utf8-v1');assert.ok(snapshot.stored<1000000);
+    assert.deepEqual(snapshot.state.workshop,expected.workshop);
+    assert.equal(snapshot.state.xp,expected.xp);assert.equal(snapshot.state.cash,expected.cash);
+    await p.locator('#manualsave').click();
+    const bigDownload=p.waitForEvent('download');await p.locator('#exportsave').click();
+    const exported=JSON.parse(fs.readFileSync(await (await bigDownload).path(),'utf8'));
+    assert.equal(exported.encoding,'lz-utf8-v1');
+    assert.deepEqual(await p.evaluate(e=>SaveCodec.unpack(e).workshop,exported),expected.workshop);
+    await p.locator('#logout').click();await unlock();
+    const persisted=await p.evaluate(()=>SaveCodec.unpack(JSON.parse(localStorage.getItem('druckereimanager-alpha-v1'))));
+    assert.deepEqual(persisted.workshop,expected.workshop);
+    assert.deepEqual(errors,[]);
+    console.log('PASS '+name+' large legacy import, compact local persistence, manual slot and lossless file export: '+largeBytes+' bytes -> '+snapshot.stored+' bytes');
+    console.log('PASS '+name+' unlock, native navigation, unified balance, studio, saves, isolation and resume');
    }finally{await b.close()}
   }
  }finally{if(server)server.close()}
