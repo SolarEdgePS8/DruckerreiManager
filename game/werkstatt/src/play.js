@@ -435,11 +435,22 @@ function livingAdvice(site){
  if(!d.active)return t('Ersten Auftrag holen – die Maschine verdient im Standby nichts.','Find an order – a press earns nothing on standby.');
  return t('Produktionsplan prüfen und Material rechtzeitig bestellen.','Check the production plan and order stock in time.');
 }
+function emergencyBanner(){
+ const d=Career.disasterBrief(),a=d.active,t=opsText;if(!a&&!d.recovery)return '';
+ return '<div class="emergency-banner" data-no-translate><div><strong>'+ (a?t('NOTFALL: ','EMERGENCY: ')+safe(a.title):t('Wiederanlauf: ','Recovery: ')+safe(d.recovery.title))+'</strong><small>'+safe(REGIONS[(a||d.recovery).site].name)+' · '+t('bis Tag ','until day ')+(a?a.due:d.recovery.until)+'</small></div>'+button('tab','director',t('Notfallzentrale','Emergency centre'),{css:'warn'})+'</div>';
+}
+function emergencyPanel(){
+ const t=opsText,d=Career.disasterBrief(),a=d.active;
+ const active=a?'<article class="card stack emergency-active"><strong>'+safe(a.title)+'</strong><span>'+safe(REGIONS[a.site].name)+' · '+t('Schweregrad ','Severity ')+a.severity+'/3 · '+t('Frist: Tag ','Deadline: day ')+a.due+'</span>'+(['customer','credit','complaint'].includes(a.id)&&a.customer?'<small>'+t('Betroffener Kunde: ','Affected customer: ')+safe(a.customer)+'</small>':'')+'<p>'+safe(a.response)+'</p><div class="stats">'+stat(t('Sofortmaßnahme','Response cost'),money(a.cost))+stat(t('Eskalationskosten','Escalation cost'),money(a.loss))+'</div>'+button('director-disaster','resolve',t('Notfall bewältigen','Contain incident'),{primary:true,disabled:!a.enabled})+'</article>':d.recovery?'<p>'+t('Wiederanlauf nach ','Recovery after ')+safe(d.recovery.title)+' · '+t('bis Tag ','until day ')+d.recovery.until+'</p>':'<p>'+t('Keine akute Großstörung. Vorsorge reduziert Risiken und Schäden.','No active major incident. Prevention reduces risk and damage.')+'</p>';
+ const prevention=d.prevention.map(p=>'<article class="card stack"><strong>'+safe(p.name)+' · '+p.level+'/3</strong><progress max="3" value="'+p.level+'" aria-label="'+safe(p.name)+'"></progress>'+button('director-disaster','prevent-'+p.id,p.level===3?t('Maximum','Maximum'):t('Investieren · ','Invest · ')+money(p.cost),{disabled:!p.enabled})+'</article>').join('');
+ const history=d.history.map(h=>'<div class="news-line"><span>'+t('Tag ','Day ')+h.start+' · '+safe(h.title)+' · '+safe(REGIONS[h.site].name)+'</span><strong class="'+(h.result==='resolved'?'good':'bad')+'">'+money(h.cost)+' · '+(h.result==='resolved'?t('Bewältigt','Contained'):t('Eskaliert','Escalated'))+'</strong></div>').join('');
+ return '<section class="card stack emergency-panel" data-no-translate><h3>'+t('Notfallzentrale · Risikomanagement','Emergency centre · risk management')+'</h3>'+active+'<div class="stats">'+stat(t('Bewältigt','Contained'),d.resolved)+stat(t('Eskaliert','Escalated'),d.failed)+stat(t('Krisenkosten gesamt','Incident costs'),money(d.loss))+'</div><details class="card stack" data-keep="emergency-prevention"><summary>'+t('Prävention & Resilienz','Prevention & resilience')+'</summary><div class="cards">'+prevention+'</div></details><details class="card stack" data-keep="emergency-history"><summary>'+t('Notfallhistorie','Incident history')+'</summary>'+(history||'<p>'+t('Noch keine Vorfälle','No incidents yet')+'</p>')+'</details></section>';
+}
 function renderCommandCenter(site){
  const en=Career.language()==='en',t=(de,enText)=>en?enText:de,d=dispatchOverview(g,site);
  const due=d.rows.filter(r=>r.urgent||r.blocked).slice(0,2);
  const targets=due.map(r=>button('hall-ticket',r.id,(r.blocked?t('Klärung: ','Blocked: '):t('Termin: ','Due: '))+safe(r.title),{css:'command-alert'})).join('');
- return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div><div class="command-actions">'+button('tab','planning',d.active+' '+t('Produktionsplan','Planning'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div><p class="living-advice">'+safe(livingAdvice(site))+'</p>'+tutorialPanel(site)+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
+ return '<section class="command-center card" data-no-translate aria-label="'+t('Leitstand','Command centre')+'"><div class="command-title"><strong>'+t('Leitstand','Command centre')+'</strong><span class="pill">'+(speed?speed+'×':t('Pausiert','Paused'))+'</span></div>'+emergencyBanner()+'<div class="command-actions">'+button('tab','planning',d.active+' '+t('Produktionsplan','Planning'))+button('tab','desk',d.urgent+' '+t('Termindruck','due soon'),{css:d.urgent?'warn':''})+button('tab','desk',d.blocked+' '+t('Klärfälle','blocked'),{css:d.blocked?'warn':''})+button('tab','money',money(d.receivables)+' '+t('offen','receivable'))+'</div><p class="living-advice">'+safe(livingAdvice(site))+'</p>'+tutorialPanel(site)+(targets?'<div class="command-alerts">'+targets+'</div>':'')+'<details data-keep="command-help"><summary>'+t('Tastatursteuerung','Keyboard controls')+'</summary><small>'+t('Alt+1 Halle · Alt+2 Aufträge · Alt+3 Finanzen · Alt+4 Karriere · Alt+P Pause/Fortsetzen.','Alt+1 floor · Alt+2 orders · Alt+3 finance · Alt+4 career · Alt+P pause/resume.')+'</small></details></section>'
 }
 function presentHeader(site) {
   const meta=REGIONS[site.id];
@@ -795,7 +806,7 @@ function render(force=false) {
     const typing=control&&el('other-pane').contains(control)&&/INPUT|SELECT/.test(control.tagName);
     if(force||!typing) {
       const [title,detail]=headlines[pane];
-      mount('other-pane',(pane==='layout'?'':heading(title,detail))+(pane==='career'?goalsPanel()+characterPanel():'')+screens[pane](site));
+      mount('other-pane',(pane==='layout'?'':heading(title,detail))+(pane==='career'?goalsPanel()+characterPanel():pane==='director'?emergencyPanel():'')+screens[pane](site));
     }
     if(pane==='warehouse') refreshQuote();
   }
@@ -1209,6 +1220,7 @@ document.addEventListener('click',event=>{
       if(branch)waitForPayment(branch,Number(id));
       break;
     }
+    case 'director-disaster': Career.decide('disaster',key);break;
     case 'director-goals': Career.decide('goals',key);break;
     case 'director-character': {const id=String(key),before=Career.characterBrief();if(id.startsWith('class-')){const choice=before.classes.find(x=>x.id===id.slice(6));if(!choice?.enabled||!confirm(choice.name+' — '+opsText('Dauerhaft für diese Karriere wählen?','Choose permanently for this career?')))break;}Career.decide('character',key);const after=Career.characterBrief();if(after.classId!==before.classId)alertUser(opsText('Charakter gewählt: ','Character selected: ')+after.name);else if(after.points<before.points)alertUser(opsText('Attribut verbessert.','Attribute upgraded.'));break;}
     case 'director-keystone': case 'director-industry': case 'director-focus': case 'director-skill': case 'director-ceo': case 'director-biz': Career.decide(act.slice(9),key);break;
