@@ -854,7 +854,7 @@ el('journey-nav').addEventListener('pointerdown',event=>{
   event.preventDefault();button.focus({preventScroll:true});
 });
 el('journey-nav').addEventListener('pointercancel',()=>{journeyPointerScroll=null;});
-for(const type of ['wheel','touchstart','keydown'])window.addEventListener(type,()=>{journeyScrollToken++;journeyPointerScroll=null;},{passive:true,capture:true});
+for(const type of ['wheel','pointerdown','keydown'])window.addEventListener(type,()=>{journeyScrollToken++;journeyPointerScroll=null;},{passive:true,capture:true});
 const mastForJourney=document.querySelector('.mast');
 if(typeof ResizeObserver==='function'&&mastForJourney)new ResizeObserver(()=>document.documentElement.style.setProperty('--mast-height',mastForJourney.offsetHeight+'px')).observe(mastForJourney);
 function advanceManual(role,key,operator=0) {
