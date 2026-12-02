@@ -139,6 +139,11 @@ function livingRisk(g,site){const s=livingSite(g,site);return s&&s.incidentUntil
 function livingMarket(g,site){const s=livingSite(g,site);return s?Math.max(.80,Math.min(1.12,1+(50-s.rivalShare)*.004+s.integrated*.04)):1}
 function livingPrice(g,site){const s=livingSite(g,site);return s?Math.max(.90,Math.min(1.08,1+(50-s.rivalShare)*.002)):1}
 function livingStaff(g,person){return person.livingSickUntil>g.t?0:1}
+function livingRetention(g,site,person,accept){
+ if(!g.living?.enabled||!person||!site.people.includes(person)||!person.livingOffer||person.livingOffer<sameDay(g.t))return false;
+ if(accept){person.livingRaise=Math.min(3,(person.livingRaise??0)+.5);remember(g,person,'Lohnzuschlag vereinbart / Raise agreed');feel(g,person,'proud',2*HOUR)}else{person.livingNotice=sameDay(g.t)+3;remember(g,person,'Gegenangebot abgelehnt / Counteroffer declined');feel(g,person,'worried',2*HOUR)}
+ delete person.livingOffer;return true
+}
 function livingPaid(g,site,job){
  if(!g.living?.enabled)return;const l=g.living;l.weekPaid++;l.weekRevenue=Math.min(1e12,l.weekRevenue+Math.round(job.price));if(job.delivered<=job.due&&job.quality?.pass&&!job.failed)l.weekClean++;
  const s=livingSite(g,site,true);s.rivalShare=Math.max(15,s.rivalShare-(job.delivered<=job.due?1:0));
@@ -154,7 +159,11 @@ function livingDay(g){
   if(day%7===0){s.rivalShare=Math.max(15,Math.min(85,s.rivalShare+((roll>>>8)%13)-5));s.rivalCapital=Math.max(0,Math.min(100000,s.rivalCapital+Math.round((s.rivalShare-45)*110)));if(s.rivalCapital<2000)s.rivalShare=Math.max(15,s.rivalShare-8);}
   if(day>=8&&roll%17===0&&s.security<3&&s.incidentUntil<=day){s.incidentUntil=day+1;book(g,'overhead',-Math.round(250*(1-s.security*.25)),site);report(g,site,'IT-Störung: Das Passwort stand auf dem Monitor. / IT incident: the password was on the monitor.');}
   const idle=site.people.filter(p=>!site.shop.jobs.some(j=>j.task?.worker===p.id)&&!site.presses.some(m=>m.technician===p.id)&&!p.training);
-  if(day>=8&&idle.length&&roll%13===0){const p=idle[(roll>>>12)%idle.length];p.livingSickUntil=g.t+8*HOUR;remember(g,p,'Krankmeldung / Sick leave');}
+  for(const p of idle){if(p.livingOffer&&p.livingOffer<day){delete p.livingOffer;p.livingNotice=day+3}if(p.livingNotice&&p.livingNotice<=day){site.people=site.people.filter(x=>x!==p);report(g,site,p.name+' · Wechsel zum Wettbewerber / Joined a rival');s.rivalShare=Math.min(85,s.rivalShare+2);}}
+  const eligible=idle.filter(p=>site.people.includes(p)&&!p.livingOffer&&!p.livingNotice&&(p.livingRaise??0)<3);
+  if(day>=15&&eligible.length&&roll%23===0){const p=eligible[(roll>>>10)%eligible.length];p.livingOffer=day+2;remember(g,p,'Abwerbeangebot: mehr Geld, weniger Meetings. / Rival offer: more money, fewer meetings.');}
+  const remaining=idle.filter(p=>site.people.includes(p));
+  if(day>=8&&remaining.length&&roll%13===0){const p=remaining[(roll>>>12)%remaining.length];p.livingSickUntil=g.t+8*HOUR;remember(g,p,'Krankmeldung / Sick leave');}
  }
  if(day%3===0){l.news.unshift({day,index:worldRoll(g.worldSeed??13,'living-news',day)%LIVING_NEWS.length});l.news=l.news.slice(0,12);}
 }
@@ -188,14 +197,15 @@ function livingAction(g,site,key){
  book(g,['pv','security','research','used','acquire'].includes(key)?'capex':'overhead',-a.cost,site);
  if(['pv','security','research','cert'].includes(key))s[key]++;
  else if(key==='contract'){s.contract=Math.min(3,s.contract+1);s.contractUntil=day+27}
- else if(key==='staff'){s.staffDay=day;for(const p of site.people){remember(g,p,'Obstkorb ist kein Gehaltsersatz. / Fruit is not a pay rise.');if(!p.training)practice(g,p,p.role,2);feel(g,p,'pleased',HOUR*2)}}
+ else if(key==='staff'){s.staffDay=day;for(const p of site.people){remember(g,p,'Obstkorb ist kein Gehaltsersatz. / Fruit is not a pay rise.');if(!p.training)practice(g,p,p.role,2);feel(g,p,'proud',HOUR*2)}}
  else if(key==='used'||key==='acquire'){addPress(g,site,key==='used'?'toner':'tonerPro');const press=site.presses.at(-1);press.wear=25+worldRoll(g.worldSeed??13,site.id,day,'used')%36;press.on=false;s.usedWeek=Math.floor((day-1)/7)+1;if(key==='acquire'){s.integrated=1;s.rivalCapital=0;s.rivalShare=15}}
  return true
 }
 function competition(g,site,p) {
   const rival=RIVALS[site.id];
   const index=Object.keys(RIVALS).indexOf(site.id);
-  const sale=(currentHour(g)+index*3)%11>=8;
+  const state=livingSite(g,site);
+  const sale=(currentHour(g)+index*3)%11>=8||Boolean(state&&state.rivalCapital<6000&&state.rivalShare>20);
   const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04)*livingPrice(g,site);
   const push=site.shop?.campaign&&site.shop.campaign.until>g.t?CAMPAIGNS[site.shop.campaign.kind][3]:0;
   return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1))*livingMarket(g,site):Math.min(1.12,livingMarket(g,site))};
@@ -396,7 +406,7 @@ function newOrder(g,site,id,percent=100,custom=null) {
   const spec=custom??orderAvailable(g,site).find(option=>option.id===id);
   if(!spec) return null;
   const market=competition(g,site,spec.p);
-  const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0));
+  const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0))*livingPrice(g,site);
   if(Math.round(spec.budget*percent/100)>ceiling) return null;
   const price=Math.round(offerPrice(spec,percent)*(typeof Career==="undefined"?1:Career.salesFactor()));
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}

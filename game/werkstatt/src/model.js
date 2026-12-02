@@ -310,7 +310,7 @@ function room(g, site, lane) {
 }
 
 const wageLevel = person => Math.min(12, person.base + Math.floor(person.xp / 18));
-const hourlyWage = person => person.wage + (wageLevel(person) - person.base) * (person.raise??1.5);
+const hourlyWage = person => person.wage + (wageLevel(person) - person.base) * (person.raise??1.5) + Math.max(0,Math.min(3,Number(person.livingRaise)||0));
 function onShift(person,t) {
   const shift=SHIFTS[person.shift??'legacy'];
   const hour=(t/HOUR+8+24)%24;
@@ -1027,6 +1027,7 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   ensureFinance(g);
   const hour=currentHour(g);
   g.t+=dt;
+  if(sameDay(from)!==sameDay(g.t)&&typeof livingDay==='function')livingDay(g);
   for (const trip of g.transfers.filter(item=>item.due<=g.t)) {
     const dest=g.sites.find(site=>site.id===trip.to);
     dest[trip.lane][trip.key]+=trip.qty;
@@ -1041,6 +1042,6 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   }
   if(!closed&&currentHour(g)>hour)closeHour(g);
   advanceFinance(g,from);
-  if(sameDay(from)!==sameDay(g.t)){if(typeof livingDay==="function")livingDay(g);if(typeof Career!=="undefined")Career.dayPassed();}
+  if(sameDay(from)!==sameDay(g.t)&&typeof Career!=="undefined")Career.dayPassed();
 }
 

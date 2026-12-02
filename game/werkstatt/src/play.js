@@ -40,6 +40,7 @@ function applyTheme() {
   el('theme').setAttribute('aria-pressed',String(dark));
   document.querySelector('meta[name=theme-color]').setAttribute('content',dark?'#182425':'#ecf0e7');
 }
+try{document.documentElement.dataset.graphics=localStorage.getItem('druckereimanager-graphics')||'auto'}catch{}
 referenceTheme.addEventListener('change',applyTheme);
 applyTheme();
 
@@ -311,6 +312,17 @@ function showSave() {
 }
 
 function opsText(de,en){return Career.language()==='en'?en:de}
+function planningForecast(site,d){
+ const t=opsText;let cursor=g.t;
+ const rows=d.rows.slice(0,20).map(row=>{
+  const j=site.shop.jobs.find(x=>x.id===row.id),spec=BY_ORDER[j.spec];
+  const press=getOrderPress(site,j)||site.presses.find(p=>pressSupports(spec,p.model)&&pressPlaced(site,p)&&!pressBlock(g,site,p));
+  const q=productionQuote(g,site,j,press),minutes=j.phase==='dispatch'?15:j.phase==='invoice'?0:Math.max(10,j.task?Math.ceil((j.task.end-g.t)*60/HOUR):0)+(['preflight','correction','proof','approval','plan'].includes(j.phase)?(press?q.ownMinutes:q.partnerMinutes):Math.max(15,Math.round((press?q.ownMinutes:q.partnerMinutes)*.5)));
+  const start=cursor;cursor+=minutes*HOUR/60;const risk=cursor>j.due||row.blocked;
+  return '<div class="forecast-row"><strong>'+safe(row.title)+'</strong><span>'+clock(start)+' → '+clock(cursor)+'</span><span class="'+(risk?'warn':'good')+'">'+(risk?t('Risiko','Risk'):t('Im Zeitfenster','Within window'))+'</span><span class="forecast-bar" style="--forecast:'+Math.max(8,Math.min(100,minutes/3))+'%"></span></div>';
+ });
+ return '<details class="card stack" data-no-translate data-keep="forecast"><summary>'+t('Auftragsvorschau · Kapazität & Termine','Queue forecast · capacity & deadlines')+'</summary><p>'+t('Konservative serielle Schätzung, keine verbindliche Maschinenplanung. Schichten, Störungen und Parallelität können abweichen.','Conservative serial estimate, not a committed machine schedule. Shifts, disruption and parallel work may differ.')+'</p>'+(rows.join('')||'<p>'+t('Keine offenen Aufträge','No active jobs')+'</p>')+'</details>'
+}
 function renderPlanning(site){
  const t=opsText,d=dispatchOverview(g,site);
  const card=row=>{
@@ -321,7 +333,7 @@ function renderPlanning(site){
  };
  const lane=(name,rows,priority)=>'<section class="plan-lane card" data-plan-drop="'+priority+'"><h3>'+name+' · '+rows.length+'</h3>'+(rows.map(card).join('')||'<p class="muted">'+t('Keine Aufträge','No jobs')+'</p>')+'</section>';
  const machines=site.presses.map(p=>'<div class="news-line"><span>'+safe(PRESSES[p.model].name)+'</span><span>'+safe(describePress(site,p))+'</span></div>').join('');
- return '<div class="stack"><div data-no-translate class="card stack"><h3>'+t('Reihenfolge und Engpässe','Queue and bottlenecks')+'</h3><p>'+t('Aufträge in Priorität ziehen oder per Schaltfläche ändern. Die Reihenfolge beeinflusst freie Kapazität, nicht laufende Arbeiten. Terminschutz bleibt aktiv.','Drag jobs to priority or use the buttons. Queue changes affect free capacity, not running work. Deadline protection remains active.')+'</p>'+dispatchControls(site)+'<div class="plan-board">'+lane(t('Priorität (max. 2)','Priority (max. 2)'),d.rows.filter(r=>r.priority),'on')+lane(t('Reguläre Reihenfolge','Regular queue'),d.rows.filter(r=>!r.priority),'off')+'</div></div><section class="card stack"><h3>'+t('Maschinenbelegung','Machine occupancy')+'</h3>'+(machines||'<p>'+t('Keine Maschinen','No machines')+'</p>')+'</section></div>'
+ return '<div class="stack"><div data-no-translate class="card stack"><h3>'+t('Reihenfolge und Engpässe','Queue and bottlenecks')+'</h3><p>'+t('Aufträge in Priorität ziehen oder per Schaltfläche ändern. Die Reihenfolge beeinflusst freie Kapazität, nicht laufende Arbeiten. Terminschutz bleibt aktiv.','Drag jobs to priority or use the buttons. Queue changes affect free capacity, not running work. Deadline protection remains active.')+'</p>'+dispatchControls(site)+'<div class="plan-board">'+lane(t('Priorität (max. 2)','Priority (max. 2)'),d.rows.filter(r=>r.priority),'on')+lane(t('Reguläre Reihenfolge','Regular queue'),d.rows.filter(r=>!r.priority),'off')+'</div></div>'+planningForecast(site,d)+'<section class="card stack"><h3>'+t('Maschinenbelegung','Machine occupancy')+'</h3>'+(machines||'<p>'+t('Keine Maschinen','No machines')+'</p>')+'</section></div>'
 }
 function procurementPanel(site){
  const t=opsText;
@@ -330,8 +342,9 @@ function procurementPanel(site){
 }
 function staffTrainingPanel(site,person){
  const t=opsText,role=person.role,q=trainingQuote(person,role);
+ const retention=person.livingOffer>=sameDay(g.t)?'<div class="issue"><p>'+t('Abwerbeangebot · +0,50 €/h Gegenangebot oder mögliche Kündigung','Rival offer · counter with +€0.50/h or possible resignation')+'</p><div class="inline">'+button('living-retain',person.id,t('Gegenangebot','Counteroffer'))+button('living-decline',person.id,t('Ablehnen','Decline'))+'</div></div>':person.livingNotice?'<p class="warn">'+t('Kündigung angekündigt','Resignation announced')+'</p>':'';
  const names={precise:t('Präzise','Precise'),quick:t('Schnell','Quick'),social:t('Sozial','Social'),analytical:t('Analytisch','Analytical')};
- return '<div class="staff-training" data-no-translate><small>'+t('Talentprofil','Trait')+': '+names[staffTrait(person)]+'</small>'+(person.training?'<p>'+t('In Schulung bis','Training until')+' '+clock(person.training.until)+'</p>':q?button('staff-training',person.id,t('Fachschulung','Role training')+' · '+money(q.cost)+' · '+q.hours+' h',{css:'small',disabled:!onShift(person,g.t)||available(g,person)<=.45||spendingRoom(g)<q.cost||site.shop.jobs.some(j=>j.task?.worker===person.id)||site.presses.some(p=>p.technician===person.id)}):'<small>'+t('Fachpraxis Maximum','Role practice maximum')+'</small>')+'</div>'
+ return '<div class="staff-training" data-no-translate><small>'+t('Talentprofil','Trait')+': '+names[staffTrait(person)]+'</small>'+retention+(person.livingSickUntil>g.t?'<p>'+t('Krank gemeldet','On sick leave')+'</p>':'')+(person.training?'<p>'+t('In Schulung bis','Training until')+' '+clock(person.training.until)+'</p>':q?button('staff-training',person.id,t('Fachschulung','Role training')+' · '+money(q.cost)+' · '+q.hours+' h',{css:'small',disabled:!onShift(person,g.t)||available(g,person)<=.45||spendingRoom(g)<q.cost||site.shop.jobs.some(j=>j.task?.worker===person.id)||site.presses.some(p=>p.technician===person.id)}):'<small>'+t('Fachpraxis Maximum','Role practice maximum')+'</small>')+'</div>'
 }
 function customerPanel(site){
  const t=opsText,rows=[...(site.shop.customers??[])].sort((a,b)=>b.revenue-a.revenue).slice(0,10);
@@ -340,9 +353,10 @@ function customerPanel(site){
 function livingPanel(site){
  const t=opsText,l=g.living,s=livingSite(g,site);
  const stats=s?'<div class="stats">'+stat(t('Stromkostenfaktor','Energy cost factor'),Math.round(livingEnergy(g,site)*100)+'%')+stat(t('Marktanteil Wettbewerber (Index)','Rival market share index'),s.rivalShare+'/100')+stat(t('Wettbewerberkapital','Rival capital'),money(s.rivalCapital))+stat(t('Forschung / Qualität / IT / PV','R&D / quality / IT / solar'),[s.research,s.cert,s.security,s.pv].join(' / '))+stat(t('Wochenziel','Weekly goal'),l.weekPaid+'/'+l.weekGoal)+stat(t('Fehlerfrei & pünktlich','Clean & on time'),l.weekClean+'/'+l.weekPaid)+stat(t('Industrie-Medaillen','Industry medals'),l.medals)+'</div>':'<p>'+t('Optionaler Wirtschaftsmodus mit dynamischen Preisen, Personalereignissen und Wochenzielen. Bestehende Karrieren bleiben unverändert, bis du aktivierst.','Optional economy mode with dynamic prices, staff events and weekly goals. Existing careers are unchanged until activated.')+'</p>';
+ const settings='<label class="field">'+t('3D-Grafik','3D graphics')+selectChange('graphics','','',option('auto',t('Automatisch','Automatic'),!document.documentElement.dataset.graphics||document.documentElement.dataset.graphics==='auto')+option('eco',t('Sparmodus','Eco mode'),document.documentElement.dataset.graphics==='eco')+option('high',t('Detail','Detail'),document.documentElement.dataset.graphics==='high'))+'</label>';
  const actions=livingActions(g,site).map(a=>button('living-action',a.key,t(a.de,a.en)+(a.cost?' · '+money(a.cost):''),{disabled:!a.enabled,primary:a.key==='enable'})).join('');
  const news=l?.news?.slice(0,4).map(n=>'<p>'+t('Tag ','Day ')+n.day+' · '+safe(LIVING_NEWS[n.index][Career.language()==='en'?1:0])+'</p>').join('')??'';
- return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+'<div class="living-actions">'+actions+'</div>'+news+'</section>'
+ return '<section class="card stack living-panel" data-no-translate><h3>Living Industry</h3>'+stats+settings+'<div class="living-actions">'+actions+'</div>'+news+'</section>'
 }
 function livingAdvice(site){
  const t=opsText,d=dispatchOverview(g,site);
@@ -1042,6 +1056,7 @@ document.addEventListener('click',event=>{
       else if(el('dialog').open)el('dialog').close();
       break;
     }
+    case 'living-retain': case 'living-decline': if(!livingRetention(g,site,site.people.find(x=>x.id===Number(key)),act==='living-retain'))alertUser(opsText('Angebot nicht mehr verfügbar.','Offer no longer available.'));break;
     case 'living-action': if(!livingAction(g,site,key))alertUser(opsText('Aktion derzeit nicht möglich.','Action unavailable.'));break;
     case 'supplier-order': {const [sku,kind]=String(key).split('/');if(!orderSupplies(g,site,sku,kind))alertUser(opsText('Bestellung nicht möglich.','Purchase unavailable.'));break;}
     case 'staff-training': {const person=site.people.find(x=>x.id===Number(key));if(!trainEmployee(g,site,person,person?.role))alertUser(opsText('Schulung derzeit nicht möglich.','Training unavailable.'));break;}
@@ -1203,6 +1218,7 @@ document.addEventListener('change',event=>{
     const person=site.people.find(member=>member.id===Number(control.value));
     if(control.value==='0'||person&&onShift(person,g.t)&&!personalControlBlock(g,person))selectedOperator=Number(control.value);
   }
+  if(change==='graphics'&&['auto','eco','high'].includes(control.value)){document.documentElement.dataset.graphics=control.value;try{localStorage.setItem('druckereimanager-graphics',control.value)}catch{}}
   if(change==='dispatch-policy'&&!g.careerEnded)setDispatchPolicy(site,control.value);
   if(change==='idle-route'&&Object.hasOwn(IDLE_ROUTES,control.value))site.shop.idleRoute=control.value;
   if(change==='order-press') {

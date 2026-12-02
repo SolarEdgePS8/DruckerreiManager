@@ -855,13 +855,14 @@ function createFactoryView(canvas,overlay,getView,onMove) {
 
   function draw(time) {
     requestAnimationFrame(draw);
-    if(suspended||document.hidden||!canvas.offsetParent||time-previous<30) return;
+    const quality=document.documentElement.dataset.graphics||'auto',eco=quality==='eco'||quality==='auto'&&matchMedia('(pointer:coarse)').matches;
+    if(suspended||document.hidden||!canvas.offsetParent||time-previous<(eco?65:30)) return;
     const view=getView(),g=view.g,site=view.site;
     if(!site) return;
     const dt=Math.min(.075,(time-(previous||time))/1000);
     previous=time;
     if(siteId!==site.id) { bodies.clear();siteId=site.id; }
-    const ratio=Math.min(1.5,window.devicePixelRatio||1);
+    const ratio=eco?1:Math.min(quality==='high'?2:1.5,window.devicePixelRatio||1);
     const w=Math.max(1,Math.round(canvas.clientWidth*ratio)),h=Math.max(1,Math.round(canvas.clientHeight*ratio));
     if(canvas.width!==w||canvas.height!==h) { canvas.width=w;canvas.height=h; }
     gl.viewport(0,0,w,h);
