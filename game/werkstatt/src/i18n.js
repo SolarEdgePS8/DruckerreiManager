@@ -80,9 +80,9 @@
   let out=value;
   for(const [a,b] of from){if(a.length<4||!/[\s·:!?]/.test(a))continue;out=out.split(a).join(b)}
   if(target==='en'){
-   out=out.replace(/\bTag (\d+)/g,'Day $1').replace(/\bJahr (\d+)/g,'Year $1').replace(/\b(\d+) Stück\b/g,'$1 units').replace(/\b(\d+) Spielstunden\b/g,'$1 game hours');
+   out=out.replace(/\b(\d+) Tage\b/g,'$1 days').replace(/\b(\d+) bestanden\b/g,'$1 passed').replace(/\b(\d+) verfehlt\b/g,'$1 failed').replace(/\bTag (\d+)/g,'Day $1').replace(/\bJahr (\d+)/g,'Year $1').replace(/\b(\d+) Stück\b/g,'$1 units').replace(/\b(\d+) Spielstunden\b/g,'$1 game hours');
   }else{
-   out=out.replace(/\bDay (\d+)/g,'Tag $1').replace(/\bYear (\d+)/g,'Jahr $1').replace(/\b(\d+) units\b/g,'$1 Stück').replace(/\b(\d+) game hours\b/g,'$1 Spielstunden');
+   out=out.replace(/\b(\d+) days\b/g,'$1 Tage').replace(/\b(\d+) passed\b/g,'$1 bestanden').replace(/\b(\d+) failed\b/g,'$1 verfehlt').replace(/\bDay (\d+)/g,'Tag $1').replace(/\bYear (\d+)/g,'Jahr $1').replace(/\b(\d+) units\b/g,'$1 Stück').replace(/\b(\d+) game hours\b/g,'$1 Spielstunden');
   }
   return out;
  }

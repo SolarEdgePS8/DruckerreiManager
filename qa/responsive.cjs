@@ -68,10 +68,12 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await button('new').click();await p.locator('#new-form input').fill('Zweite Werke');await p.locator('#new-form button').click();await button('rent-first','hafen').click();
     const secondCash=await p.evaluate(()=>g.cash);assert.equal(secondCash,8750);
     await p.locator('#profile-context').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
-    await p.locator('#navsaves').click();await p.locator('#profileselect').selectOption('zweite firma');await p.locator('#switchprofile').click();
+    assert(await p.locator('#accounts').isVisible());assert.match(await p.locator('#activeprofile').innerText(),/Gast/);
+    await p.locator('#account-close').click();await p.locator('#navsaves').click();await p.locator('#profileselect').selectOption('zweite firma');await p.locator('#switchprofile').click();
+    assert.match(await p.locator('#activeprofile').innerText(),/Zweite Firma/);
     assert.equal(await button('new').innerText(),'Firma fortsetzen');await p.locator('#account-close').click();await button('new').click();assert.equal(await p.evaluate(()=>g.cash),secondCash);
     await p.locator('#profile-context').click();await p.locator('#profileselect').selectOption('guest');await p.locator('#switchprofile').click();
-    await p.locator('#logout').click();await unlock();await button('new').click();
+    await p.locator('#logout').click();await unlock();assert.equal(await p.evaluate(()=>document.documentElement.lang),'de');await button('new').click();
     assert.equal(await p.evaluate(()=>g.cash),file.cash);assert.equal(await p.locator('#company-title').innerText(),'PAPIERWERK');
     assert.deepEqual(errors,[]);console.log('PASS '+name+' unlock, native navigation, unified balance, studio, saves, isolation and resume');
    }finally{await b.close()}

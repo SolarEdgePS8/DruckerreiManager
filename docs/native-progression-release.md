@@ -13,3 +13,5 @@ Run tests/smoke.mjs, tests/tycoon.mjs, tests/ceo.mjs, tests/modes.mjs, tests/clo
 DEPLOY_TOKEN must be scoped to SolarEdgePS8/DruckereiManager-Play, repository Contents: Read and write (fine-grained PAT); set it as the private source repository Actions secret. The GitHub connector identity is not the workflow identity. Do not expose the private source, remove encryption, or bypass browser tests. If the owner updates the secret, rerun the latest failed publish job or dispatch a new run from main. GAME_PASSWORD remains separate.
 
 Content: 28 career skills, 33 trophies, 15 rotating studio commissions; six trophy types grant bonuses. The same career state is visible in the order desk and workbench. Predictive maintenance affects real press wear. Profile and company names are kept out of the translation layer. A failed gate must be corrected and rerun, not overridden.
+
+Profile-switch behavior: the account dialog remains open intentionally so the active profile and save metadata can be verified; close the dialog before navigating the main screen. The browser test checks this modal sequence and persistent language after re-unlocking.
