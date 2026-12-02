@@ -34,6 +34,9 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  await tap('details[data-keep=goals-sites] summary');await tap('details[data-keep=goals-sites] [data-key=claim-sites-1]');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().claimed),1);
  await tap('details[data-keep=goals-orders] summary');await tap('details[data-keep=goals-orders] [data-key=track-orders-1]');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().tracked.id),'orders-1');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' goal panel overflow');
  await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().claimed),1);assert.equal(await p.evaluate(()=>Career.careerGoalsBrief().tracked.id),'orders-1');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);
+ await tap('#mobile-nav [data-key=director]');assert(await p.locator('.emergency-panel').isVisible());await tap('details[data-keep=emergency-prevention] summary');assert.equal(await p.locator('.emergency-panel [data-act=director-disaster]').count(),6);
+ const cash=await p.evaluate(()=>g.cash);if(cash>=450){await tap('.emergency-panel [data-key=prevent-it]');assert.equal(await p.evaluate(()=>Career.disasterBrief().prevention.find(x=>x.id==='it').level),1);}
+ assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' emergency panel overflow');
  assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
  }finally{await b.close()}
  }}finally{server.close()}
