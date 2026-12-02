@@ -14,7 +14,9 @@ const started=Date.now(),failed=[];
 for(const name of REGISTRY.standard){
  const before=Date.now();
  console.log('\n=== '+name+' ===');
- const result=spawnSync(process.execPath,['tests/'+name],{cwd:root,stdio:'inherit',env:process.env,timeout:180000});
+ // Reference parity executes both the frozen and candidate 365-day simulations.
+ const timeout=name==='reference-state.mjs'?900000:180000;
+ const result=spawnSync(process.execPath,['tests/'+name],{cwd:root,stdio:'inherit',env:process.env,timeout});
  if(result.error||result.status!==0){failed.push(name);console.error('FAIL '+name+' '+(result.error?.message||result.signal||result.status))}
  else console.log('PASS '+name+' ('+(Date.now()-before)+' ms)');
 }

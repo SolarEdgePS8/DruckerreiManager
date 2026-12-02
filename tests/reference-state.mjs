@@ -19,7 +19,11 @@ function canonical(v){
 }
 const digest=v=>createHash('sha256').update(JSON.stringify(canonical(v))).digest('hex');
 for(const scenario of manifest.scenarios){
- const expected=runStrategy(referenceSimulation,scenario),actual=runStrategy(simulation,scenario);
+ const started=Date.now();
+ console.log('REFERENCE_START '+JSON.stringify(scenario));
+ const expected=runStrategy(referenceSimulation,scenario);
+ console.log('REFERENCE_BASELINE_COMPLETE '+JSON.stringify({days:scenario.horizon,elapsedMs:Date.now()-started}));
+ const actual=runStrategy(simulation,scenario);
  // Entire persisted native workshop, career, ledger, jobs, XP, personnel, stock,
  // management and incident state: no tolerances or removed business fields.
  assert.deepEqual(actual.summary,expected.summary,'Reference metrics changed: '+JSON.stringify(scenario));
