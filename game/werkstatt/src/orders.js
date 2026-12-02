@@ -112,13 +112,93 @@ function factorInvoice(g,site,job) {
 }
 ACCOUNT.financing='Rechnungsvorfinanzierung';
 
+// Optional Living Industry campaign: versioned inside the native world, not a second game.
+const LIVING_NEWS=[
+ ['Die Kaffeemaschine fordert einen Tarifvertrag.','The coffee machine demands a collective agreement.','coffee'],
+ ['Datei final_final_WIRKLICH_final.pdf ist wieder nicht final.','final_final_REALLY_final.pdf is not final again.','it'],
+ ['Der Kunde möchte 100% Recycling und 0% Preisaufschlag.','The customer wants 100% recycled stock and 0% markup.','energy'],
+ ['Der Wettbewerber hat eine neue Maschine. Sie passt nicht durch seine Tür.','The rival bought a new press. It does not fit through the door.','rival'],
+ ['Ein Meeting zur Reduzierung von Meetings wurde einberufen.','A meeting to reduce meetings has been scheduled.','staff'],
+ ['Der Auditor hat den Ordner mit den Auditordnern gefunden.','The auditor found the folder containing the audit folders.','quality']
+];
+function livingNew(g){return {v:1,enabled:true,day:sameDay(g.t),sites:{},news:[],medals:0,lastMedalWeek:0,weekPaid:0,weekClean:0,weekRevenue:0,weekGoal:0}}
+function livingSite(g,site,create=false){
+ const l=g.living;if(!l?.enabled)return null;
+ if(!l.sites[site.id]&&create)l.sites[site.id]={pv:0,security:0,research:0,cert:0,contract:0,contractUntil:0,staffDay:0,usedWeek:0,rivalShare:50,rivalCapital:10000,integrated:0,incidentUntil:0,energy:100};
+ return l.sites[site.id]??null;
+}
+function livingValidate(l){
+ if(l===undefined)return true;
+ const integer=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+ if(!l||l.v!==1||l.enabled!==true||!integer(l.day,1,1e7)||!l.sites||Array.isArray(l.sites)||Object.keys(l.sites).some(k=>!Object.hasOwn(REGIONS,k))||!Array.isArray(l.news)||l.news.length>12||!l.news.every(x=>integer(x.day,1,1e7)&&integer(x.index,0,LIVING_NEWS.length-1)))return false;
+ for(const [k,max] of Object.entries({medals:1e6,lastMedalWeek:1e7,weekPaid:1e7,weekClean:1e7,weekRevenue:1e12,weekGoal:100}))if(!integer(l[k],0,max))return false;
+ return Object.values(l.sites).every(s=>s&&Object.entries({pv:3,security:3,research:3,cert:3,contract:3,contractUntil:1e7,staffDay:1e7,usedWeek:1e7,rivalShare:85,rivalCapital:100000,integrated:1,incidentUntil:1e7,energy:145}).every(([k,max])=>integer(s[k],0,max))&&s.rivalShare>=15&&s.energy>=75)
+}
+function livingEnergy(g,site){const s=livingSite(g,site);return s?Math.max(.55,s.energy/100*(1-s.pv*.10)):1}
+function livingRisk(g,site){const s=livingSite(g,site);return s&&s.incidentUntil>sameDay(g.t)?.90:1}
+function livingMarket(g,site){const s=livingSite(g,site);return s?Math.max(.80,Math.min(1.12,1+(50-s.rivalShare)*.004+s.integrated*.04)):1}
+function livingPrice(g,site){const s=livingSite(g,site);return s?Math.max(.90,Math.min(1.08,1+(50-s.rivalShare)*.002)):1}
+function livingStaff(g,person){return person.livingSickUntil>g.t?0:1}
+function livingPaid(g,site,job){
+ if(!g.living?.enabled)return;const l=g.living;l.weekPaid++;l.weekRevenue=Math.min(1e12,l.weekRevenue+Math.round(job.price));if(job.delivered<=job.due&&job.quality?.pass&&!job.failed)l.weekClean++;
+ const s=livingSite(g,site,true);s.rivalShare=Math.max(15,s.rivalShare-(job.delivered<=job.due?1:0));
+}
+function livingDay(g){
+ const l=g.living;if(!l?.enabled)return;const day=sameDay(g.t);if(day<=l.day)return;
+ l.day=day;const week=Math.floor((day-1)/7)+1;
+ if((day-1)%7===0){if(l.weekGoal&&l.weekPaid>=l.weekGoal&&l.weekClean>=Math.ceil(l.weekPaid*.7)&&l.lastMedalWeek!==week-1){l.medals++;l.lastMedalWeek=week-1;book(g,'contract',Math.min(600,150*l.weekGoal));}
+ l.weekPaid=0;l.weekClean=0;l.weekRevenue=0;l.weekGoal=Math.min(12,2+Math.floor(week/3));}
+ for(const site of g.sites){
+  const s=livingSite(g,site,true),roll=worldRoll(g.worldSeed??13,site.id,day,'living');
+  s.energy=75+roll%71;
+  if(day%7===0){s.rivalShare=Math.max(15,Math.min(85,s.rivalShare+((roll>>>8)%13)-5));s.rivalCapital=Math.max(0,Math.min(100000,s.rivalCapital+Math.round((s.rivalShare-45)*110)));if(s.rivalCapital<2000)s.rivalShare=Math.max(15,s.rivalShare-8);}
+  if(day>=8&&roll%17===0&&s.security<3&&s.incidentUntil<=day){s.incidentUntil=day+1;book(g,'overhead',-Math.round(250*(1-s.security*.25)),site);report(g,site,'IT-Störung: Das Passwort stand auf dem Monitor. / IT incident: the password was on the monitor.');}
+  const idle=site.people.filter(p=>!site.shop.jobs.some(j=>j.task?.worker===p.id)&&!site.presses.some(m=>m.technician===p.id)&&!p.training);
+  if(day>=8&&idle.length&&roll%13===0){const p=idle[(roll>>>12)%idle.length];p.livingSickUntil=g.t+8*HOUR;remember(g,p,'Krankmeldung / Sick leave');}
+ }
+ if(day%3===0){l.news.unshift({day,index:worldRoll(g.worldSeed??13,'living-news',day)%LIVING_NEWS.length});l.news=l.news.slice(0,12);}
+}
+function livingTender(g,site){
+ const s=livingSite(g,site);if(!s||!s.contract||s.contractUntil<sameDay(g.t))return null;
+ const week=Math.floor((sameDay(g.t)-1)/7),base=ORDER_SPECS.find(x=>x.id==='cafe');
+ const id='living-tender-'+site.id+'-'+week;
+ if(g.sites.some(b=>b.shop.jobs.some(j=>j.spec===id)))return null;
+ const copies=1000*s.contract;
+ return {...base,id,client:'Karton & Kaviar / Key Account',title:'Rahmenvertrag · '+copies+' / Framework order',copies,budget:Math.round(base.budget*(1.4+s.contract*.65)),hours:14+s.contract*2,pay:4,file:null,starter:false,publicOffer:true,expiresAt:(week+1)*7*24*HOUR,serviceContract:'reliable'};
+}
+function livingActions(g,site){
+ const s=livingSite(g,site);if(!g.living?.enabled)return [{key:'enable',de:'Living Industry aktivieren',en:'Activate Living Industry',cost:0,enabled:true}];
+ const a=s??{pv:0,security:0,research:0,cert:0,contract:0,contractUntil:0,staffDay:0,usedWeek:0,rivalCapital:10000,integrated:0};
+ const day=sameDay(g.t),week=Math.floor((day-1)/7)+1;
+ const list=[
+ ['pv','Photovoltaik / Energiestufe','Solar / energy tier',1800*(a.pv+1),a.pv<3],
+ ['security','IT-Sicherheit & Backups','IT security & backups',900*(a.security+1),a.security<3],
+ ['research','Forschung: Prozessoptimierung','R&D: process optimisation',1300*(a.research+1),a.research<3],
+ ['cert','Qualitätsprogramm / Zertifizierung','Quality programme / certification',1000*(a.cert+1),a.cert<3&&site.shop.completed>=3*(a.cert+1)],
+ ['contract','Großkunden-Rahmenvertrag (28 Tage)','Key account contract (28 days)',350*(Math.min(3,a.contract+1)),a.contractUntil<day&&site.shop.completed>=2],
+ ['staff','Mitarbeitergespräch & Obstkorb','Staff meeting & fruit basket',120,site.people.length>0&&a.staffDay!==day],
+ ['used','Gebrauchtmaschine: Digitaldruck','Used press: digital printing',Math.round(PRESSES.toner.price*.72),a.usedWeek!==week],
+ ['acquire','Wettbewerber-Integration (Anlagenpaket)','Rival integration (asset package)',Math.round(PRESSES.tonerPro.price*.85),!a.integrated&&a.rivalCapital<9000&&site.shop.completed>=10]
+ ];return list.map(([key,de,en,cost,enabled])=>({key,de,en,cost,enabled:Boolean(enabled&&g.cash>=cost)}))
+}
+function livingAction(g,site,key){
+ if(!livingActions(g,site).some(a=>a.key===key&&a.enabled))return false;
+ if(key==='enable'){g.living=livingNew(g);g.living.weekGoal=2;for(const b of g.sites)livingSite(g,b,true);return true;}
+ const s=livingSite(g,site,true),a=livingActions(g,site).find(a=>a.key===key),day=sameDay(g.t);
+ book(g,['pv','security','research','used','acquire'].includes(key)?'capex':'overhead',-a.cost,site);
+ if(['pv','security','research','cert'].includes(key))s[key]++;
+ else if(key==='contract'){s.contract=Math.min(3,s.contract+1);s.contractUntil=day+27}
+ else if(key==='staff'){s.staffDay=day;for(const p of site.people){remember(g,p,'Obstkorb ist kein Gehaltsersatz. / Fruit is not a pay rise.');if(!p.training)practice(g,p,p.role,2);feel(g,p,'pleased',HOUR*2)}}
+ else if(key==='used'||key==='acquire'){addPress(g,site,key==='used'?'toner':'tonerPro');const press=site.presses.at(-1);press.wear=25+worldRoll(g.worldSeed??13,site.id,day,'used')%36;press.on=false;s.usedWeek=Math.floor((day-1)/7)+1;if(key==='acquire'){s.integrated=1;s.rivalCapital=0;s.rivalShare=15}}
+ return true
+}
 function competition(g,site,p) {
   const rival=RIVALS[site.id];
   const index=Object.keys(RIVALS).indexOf(site.id);
   const sale=(currentHour(g)+index*3)%11>=8;
-  const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04);
+  const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04)*livingPrice(g,site);
   const push=site.shop?.campaign&&site.shop.campaign.until>g.t?CAMPAIGNS[site.shop.campaign.kind][3]:0;
-  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1)):1};
+  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1))*livingMarket(g,site):Math.min(1.12,livingMarket(g,site))};
 }
 function startCampaign(g,site,kind) {
   const item=CAMPAIGNS[kind];
@@ -289,7 +369,8 @@ function orderAvailable(g,site) {
   const repeat=Object.values(site.shop.repeatOrders??{}).filter(entry=>!entry.taken&&entry.ready<=g.t).map(entry=>BY_ORDER[entry.id]).filter(Boolean);
   const open=g.worldSeed===undefined?ORDER_SPECS:rollingOffers(g,site);
   const claimed=new Set(g.sites.flatMap(branch=>(branch.shop?.jobs??[]).map(job=>job.spec)));
-  return [...repeat,...open].filter(spec=>spec.publicOffer?!claimed.has(spec.id):
+  const tender=livingTender(g,site);
+  return [...repeat,...(tender?[tender]:[]),...open].filter(spec=>spec.publicOffer?!claimed.has(spec.id):
     !site.shop.jobs.some(job=>job.spec===spec.id&&!['paid','cancelled'].includes(job.phase)));
 }
 function partnerPrice(g,site,spec) {
@@ -1215,6 +1296,7 @@ function settleInvoice(g,site,job) {
   book(g,'orderRevenue',job.price,site);
   job.phase='paid';
   job.paid=g.t;
+  livingPaid(g,site,job);
   rememberCustomer(site,job);
   settlePartner(g,site,job);
   site.shop.completed++;

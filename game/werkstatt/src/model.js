@@ -160,6 +160,7 @@ const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' â†
 
 function book(g, type, amount, site = null, at = g.t) {
   if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
+  if(amount<0&&site&&["energy","electricity"].includes(type)&&typeof livingEnergy==="function")amount*=livingEnergy(g,site);
   amount = moneyRound(amount);
   if (!amount) return 0;
   const card=type==='supplies'&&amount<0&&typeof Career!=='undefined'?Career.cardFunding(-amount):0;
@@ -410,9 +411,10 @@ function drawCredit(g,request=150) {
   book(g,'loan',amount);
   return amount;
 }
-const available = (g,person)=>person.training?.until>g.t||person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
+const available = (g,person)=>person.livingSickUntil>g.t||person.training?.until>g.t||person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
 const activeHabit = (g, person) => person.end > g.t ? HABITS[person.habit] : null;
 function personalControlBlock(g,person) {
+  if(person.livingSickUntil>g.t)return 'Krank gemeldet';
   if(person.training?.until>g.t)return 'In Schulung';
   const habit=activeHabit(g,person);
   if(habit)return person.flagged?habit[0]:'Kurz nicht steuerbar';
@@ -1039,6 +1041,6 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   }
   if(!closed&&currentHour(g)>hour)closeHour(g);
   advanceFinance(g,from);
-  if(sameDay(from)!==sameDay(g.t)&&typeof Career!=="undefined")Career.dayPassed();
+  if(sameDay(from)!==sameDay(g.t)){if(typeof livingDay==="function")livingDay(g);if(typeof Career!=="undefined")Career.dayPassed();}
 }
 
