@@ -82,6 +82,16 @@ See [cloud setup and acceptance criteria](docs/cloud-setup.md).
 - Kompatibilität mit bestehenden Alpha-0.1-Spielständen; frühere Tagebucheinträge bleiben im Original erhalten.
 - Einzelspieler, kein Cloud-Sync; Spielstände sind nicht für kompetitive Online-Ranglisten manipulationssicher.
 
+## Charakter und Persönlichkeit (Entwicklungsstand 02.12.2026)
+
+Sechs dauerhafte Geschäftsführer-Archetypen (Maschinenflüsterer, Zahlenmensch, Menschenkenner, Digitalpionier, Verhandlungstalent, Qualitätswächter) verändern native Simulationsfaktoren mit Vor- und Nachteilen. Der Charakter ist Teil des bestehenden Karriere-Spielstands, nicht des Online-Kontos. Alte Spielstände bleiben ohne Auswahl neutral.
+
+Über die Karriere-Ansicht und die Charakter-Schaltfläche im HUD sind Wahl, Attribute und aktuelle Auswirkungen erreichbar. Sechs Attribute mit jeweils fünf Rängen; alle 500 Karriere-XP entsteht ein separater Charakterpunkt, maximal 18 pro Karriere. Keine Punkteentnahme aus dem vorhandenen Skilltree. Klassenwahl ist dauerhaft und wird bestätigt.
+
+Belastung (0–100) steigt bei Betrieb, Überstunden und Krisen, sinkt durch Ruhe und Disziplin. Oberhalb von 35 reduziert sie Kapazität und Auditwert und erhöht Prepress-Zeit sowie Ausschussfaktor. Die Faktoren greifen in Produktion, Verschleiß, Material, Fixkosten, Zinsen, Personal, Vertrieb, Prepress, Qualitätsprüfung, Audit und Krisenkosten ein; tatsächliche Ergebnisse hängen zusätzlich von Skills, Betriebszustand, Schichten und bestehenden Caps ab.
+
+Save-Schema v1 bleibt erhalten; `character.v=1` wird optional migriert, validiert und zusammen mit dem bestehenden lokalen/Cloud-Spielstand gespeichert. Keine neue Datenbank, keine kostenpflichtigen Dienste. Regression: `node tests/character.mjs`, zusätzlich eingebunden in `node tests/progression.mjs`. Desktop-/Mobile-Browserabnahme und verschlüsseltes Deployment bleiben verpflichtend.
+
 ## Entwicklung
 
 `game/index.html` ist der eigenständige HTML-Spielbundle. Änderungen auf einem Entwicklungsbranch erstellen, testen und per Pull Request in main übernehmen.
