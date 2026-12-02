@@ -160,6 +160,7 @@ const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' â†
 
 function book(g, type, amount, site = null, at = g.t) {
   if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
+  if(amount<0&&site&&["energy","electricity"].includes(type)&&typeof livingEnergy==="function")amount*=livingEnergy(g,site);
   amount = moneyRound(amount);
   if (!amount) return 0;
   const card=type==='supplies'&&amount<0&&typeof Career!=='undefined'?Career.cardFunding(-amount):0;
@@ -309,7 +310,7 @@ function room(g, site, lane) {
 }
 
 const wageLevel = person => Math.min(12, person.base + Math.floor(person.xp / 18));
-const hourlyWage = person => person.wage + (wageLevel(person) - person.base) * (person.raise??1.5);
+const hourlyWage = person => person.wage + (wageLevel(person) - person.base) * (person.raise??1.5) + Math.max(0,Math.min(3,Number(person.livingRaise)||0));
 function onShift(person,t) {
   const shift=SHIFTS[person.shift??'legacy'];
   const hour=(t/HOUR+8+24)%24;
@@ -410,9 +411,10 @@ function drawCredit(g,request=150) {
   book(g,'loan',amount);
   return amount;
 }
-const available = (g,person)=>person.training?.until>g.t||person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
+const available = (g,person)=>person.livingSickUntil>g.t||person.training?.until>g.t||person.breakUntil>g.t?0:(person.end>g.t?HABITS[person.habit][3]:1)*(person.social?.until>g.t?(person.social.effect??1):1);
 const activeHabit = (g, person) => person.end > g.t ? HABITS[person.habit] : null;
 function personalControlBlock(g,person) {
+  if(person.livingSickUntil>g.t)return 'Krank gemeldet';
   if(person.training?.until>g.t)return 'In Schulung';
   const habit=activeHabit(g,person);
   if(habit)return person.flagged?habit[0]:'Kurz nicht steuerbar';
@@ -1025,6 +1027,7 @@ function step(g,dt,operate=true,closed=false,freezeProduction=false) {
   ensureFinance(g);
   const hour=currentHour(g);
   g.t+=dt;
+  if(sameDay(from)!==sameDay(g.t)&&typeof livingDay==='function')livingDay(g);
   for (const trip of g.transfers.filter(item=>item.due<=g.t)) {
     const dest=g.sites.find(site=>site.id===trip.to);
     dest[trip.lane][trip.key]+=trip.qty;
