@@ -102,6 +102,8 @@ Save-Schema v1 bleibt erhalten; `character.v=1` wird optional migriert, validier
 
 ## Zusammenarbeit und KI-Entwicklung (Stand 02.12.2026)
 
+Verbindliche Merge- und KI-Regeln: [AGENTS.md](AGENTS.md) und [CONTRIBUTING.md](CONTRIBUTING.md). Release-Gate, unabhängiger Review und SHA-Bindung gelten nach geprüftem Merge dieser Richtlinie.
+
 | GitHub-Konto | Privater Quellcode: `SolarEdgePS8/DruckerreiManager` | Öffentliches Deployment: `SolarEdgePS8/DruckereiManager-Play` |
 | --- | --- | --- |
 | `SolarEdgePS8` | Owner / Admin | Owner / Admin |
