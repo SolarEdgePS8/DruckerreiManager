@@ -122,7 +122,7 @@ Regression: `node tests/disasters.mjs`, zusätzlich im Progression-Gate; Browser
 
 ## Zusammenarbeit und KI-Entwicklung (Stand 02.12.2026)
 
-Verbindliche Merge- und KI-Regeln: [AGENTS.md](AGENTS.md) und [CONTRIBUTING.md](CONTRIBUTING.md). Release-Gate, unabhängiger Review und SHA-Bindung gelten nach geprüftem Merge dieser Richtlinie.
+Entwicklungs- und KI-Regeln: [AGENTS.md](AGENTS.md) und [CONTRIBUTING.md](CONTRIBUTING.md). Chat-Auftrag → Merge → vollständige automatische Release-CI auf main → verschlüsselte Veröffentlichung → Live-Test. Keine obligatorische Zweitfreigabe.
 
 | GitHub-Konto | Privater Quellcode: `SolarEdgePS8/DruckerreiManager` | Öffentliches Deployment: `SolarEdgePS8/DruckereiManager-Play` |
 | --- | --- | --- |
@@ -136,7 +136,7 @@ Die Schreibrechte des Collaborators wurden am 02.12.2026 für beide Repositories
 1. Jeder Entwickler verbindet seinen eigenen GitHub-Account mit seiner KI-Entwicklungsumgebung (z. B. ChatGPT/Codex), soweit die Integration Zugriff auf die jeweiligen Repositories erhält. GitHub-Write allein garantiert keinen Connector-Zugriff; bei Bedarf die Installation durch den Eigentümer prüfen lassen.
 2. Ausschließlich das private Quellcode-Repository als führende Entwicklungsbasis nutzen. Vor jeder Aufgabe den aktuellen Stand von `main`, README, relevante Dokumentation, offene Pull Requests und laufende Änderungen prüfen. Die native ZIP-Spielarchitektur und vorhandene Spielstände bleiben maßgeblich.
 3. Pro Aufgabe einen eigenen Branch vom aktuellen `main` erstellen (z. B. `epitonius-coder/feature-...` bzw. `solaredgeps8/fix-...`). Keine parallelen Änderungen direkt auf `main`, kein Force-Push, keine fremden Änderungen überschreiben. Bei Konflikten den aktuellen Stand integrieren und erneut testen.
-4. Änderungen mit aussagekräftigem Commit, Testnachweisen, bekannten Einschränkungen und aktualisierter Dokumentation per Pull Request einreichen. Gegenseitige Review vor Merge; vollständige relevante CI- und Desktop-/Mobile-Regression einschließlich Spielstands- und Cloud-Kompatibilität gemäß Release-Prüfung.
+4. Änderungen mit aussagekräftigem Commit, Testnachweisen, bekannten Einschränkungen und aktualisierter Dokumentation per Pull Request einreichen. Review empfohlen; bei Owner-Auftrag darf der Merge die vollständige Release-CI auf main anstoßen. Desktop-/Mobile-Regression einschließlich Spielstands- und Cloud-Kompatibilität bleibt verpflichtend.
 5. Das öffentliche Repository ist ausschließlich das Ziel für geprüfte verschlüsselte Release-Artefakte. Keine unabhängige Entwicklung dort, keine Veröffentlichung unverschlüsselter Quellen oder ungeprüfter Builds. Manuelle Recovery-Veröffentlichungen nur nach abgestimmter Freigabe und bestandenem Browser-Gate. Nach Deployment Live-URL prüfen.
 6. Keine Passwörter, Tokens, privaten Schlüssel, echten Spielerdaten oder Supabase-Service-Role-Schlüssel in Code, Logs, KI-Chats oder Dokumentation aufnehmen. Änderungen an Secrets, CI/CD-Berechtigungen, Authentifizierung, Datenbank oder Produktionsdaten mit dem Eigentümer abstimmen. Kostenpflichtige Dienste nur nach ausdrücklicher Freigabe.
 

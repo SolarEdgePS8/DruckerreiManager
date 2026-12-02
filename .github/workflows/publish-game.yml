@@ -1,46 +1,82 @@
 name: Publish encrypted game
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       source_sha:
-        description: 'Exact 40-character current main commit SHA'
-        required: true
+        description: 'Optional: exact current main commit SHA'
+        required: false
         type: string
-  push:
-    branches: [main]
-    paths:
-      - 'game/**'
-      - 'scripts/**'
-      - 'tests/**'
-      - 'qa/**'
-      - '.github/workflows/publish-game.yml'
+  issue_comment:
+    types: [created]
 
 permissions:
-  contents: write
-  pull-requests: read
-  actions: read
-
-concurrency:
-  group: publish-game
-  cancel-in-progress: false
+  contents: read
 
 jobs:
   economic-regression:
-    if: github.ref == 'refs/heads/main'
-    permissions:
-      contents: read
-    uses: ./.github/workflows/living-balance.yml
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {days: 30, seed: 13}
+          - {days: 90, seed: 13}
+          - {days: 365, seed: 13, mode: normal, policy: deadline}
+          - {days: 365, seed: 13, mode: normal, policy: value}
+          - {days: 365, seed: 13, mode: normal, policy: short}
+          - {days: 365, seed: 13, mode: hard, policy: deadline}
+          - {days: 365, seed: 13, mode: hard, policy: value}
+          - {days: 365, seed: 13, mode: hard, policy: short}
+          - {days: 365, seed: 13, mode: hardcore, policy: deadline}
+          - {days: 365, seed: 13, mode: hardcore, policy: value}
+          - {days: 365, seed: 13, mode: hardcore, policy: short}
+          - {days: 30, seed: 57}
+          - {days: 90, seed: 57}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Validate release source before simulation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: node scripts/release-gate.mjs
+      - name: Native gameplay with Living Industry enabled
+        env:
+          BALANCE_LIVING: '1'
+          BALANCE_DAYS: ${{ matrix.days }}
+          BALANCE_SEEDS: ${{ matrix.seed }}
+          BALANCE_MODES: ${{ matrix.mode || 'normal,hard,hardcore' }}
+          BALANCE_POLICIES: ${{ matrix.policy || 'deadline,value,short' }}
+        run: node tests/native-strategy-balance.mjs
   publish:
     needs: economic-regression
-    if: github.ref == 'refs/heads/main' && needs.economic-regression.result == 'success'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'issue_comment' || (github.event.issue.pull_request && github.event.comment.user.login == 'SolarEdgePS8' && github.event.comment.body == format('/publish {0}', github.sha))) && needs.economic-regression.result == 'success'
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-game
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - name: Checkout private source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+          ref: ${{ github.sha }}
+
+      - name: Confirm exact current main before build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: node scripts/release-gate.mjs
 
       - name: Validate release policy tests before build
         run: node tests/release-policy.mjs
@@ -208,18 +244,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Verify exact merged PR and owner authorization or independent review
+      - name: Confirm tested source is still current main before staging
         env:
           GH_TOKEN: ${{ github.token }}
           REQUESTED_SOURCE: ${{ inputs.source_sha }}
-        run: |
-          node tests/release-policy.mjs
-          node scripts/release-gate.mjs
-
-      - name: Reject stale source before staging
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-gate.mjs --current-main-only
+        run: node scripts/release-gate.mjs
 
       - name: Save verified encrypted release in private staging branch
         env:
@@ -244,7 +273,7 @@ jobs:
       - name: Reject stale source before public push
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node scripts/release-gate.mjs --current-main-only
+        run: node scripts/release-gate.mjs
 
       - name: Publish only encrypted output
         working-directory: public-site
@@ -262,7 +291,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Publish encrypted game ${GITHUB_SHA:0:12}"
-          node ../scripts/release-gate.mjs --current-main-only
+          node ../scripts/release-gate.mjs
           git push origin HEAD:main
 
       - name: Verify the exact encrypted release is actually served by Pages
@@ -272,3 +301,61 @@ jobs:
           PUBLIC_COMMIT=$(git -C public-site rev-parse HEAD)
           node scripts/verify-pages.mjs "$RUNNER_TEMP/encrypted-game/index.html" "$PUBLIC_COMMIT"
           printf '### Verified Pages release\n- Source: `%s`\n- Public commit: `%s`\n' "$GITHUB_SHA" "$PUBLIC_COMMIT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Test live desktop and mobile password protection, career and saves
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: node qa/responsive.cjs
+      - name: Verify public install metadata and network-only worker
+        run: |
+          node <<'NODE'
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const root='https://solaredgeps8.github.io/DruckereiManager-Play/';
+            const get=async path=>{const r=await fetch(root+path,{cache:'no-store'});assert(r.ok,path+' '+r.status);return r};
+            const locked=await (await get('')).text();assert(locked.includes('rel="manifest"'));assert(locked.toLowerCase().includes('staticrypt'));
+            const m=await (await get('manifest.webmanifest')).json();assert.equal(m.display,'standalone');assert.equal(m.start_url,'./');assert.equal(m.scope,'./');
+            for(const size of [192,512]){const data=Buffer.from(await (await get('icon-'+size+'.png')).arrayBuffer());assert.equal(data.readUInt32BE(16),size);assert.equal(data.readUInt32BE(20),size)}
+            const sw=await (await get('sw.js')).text();assert(!/caches\.open|respondWith|localStorage/.test(sw));
+            console.log('PASS install manifest, locked wrapper, both PNG icons, no service-worker credential or game-data cache');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Verify published cloud beta configuration and real authentication rejection
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: |
+          node <<'NODE'
+          const assert=require("node:assert/strict");
+          const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
+          (async()=>{
+            const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];
+            for(const [name,engine,opts] of cases){
+              const browser=await engine.launch({headless:true});
+              try{
+                const ctx=await browser.newContext(opts),p=await ctx.newPage();
+                await p.goto("https://solaredgeps8.github.io/DruckereiManager-Play/?qa="+Date.now());
+                await p.locator("#staticrypt-password").fill(process.env.GAME_PASSWORD);
+                await p.locator(".staticrypt-decrypt-button").click();
+                await p.locator("#navsaves").click();
+                await p.locator("#cloudemail").waitFor({state:"visible"});
+                assert.equal(await p.evaluate(()=>CLOUD_CONFIG.url),"https://rdfitbfkwzohhpybafsf.supabase.co");
+                assert.equal(await p.locator("#cloudregister").isVisible(),await p.evaluate(()=>CLOUD_CONFIG.inviteAccounts===true));
+                const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
+                assert.ok(m.scroll<=m.w+1);
+                await p.locator("#cloudemail").fill("qa-nonexistent@example.invalid");
+                await p.locator("#cloudpassword").fill("deliberately-invalid-password");
+                const response=p.waitForResponse(r=>r.url().includes("/auth/v1/token")&&r.request().method()==="POST");
+                await p.locator("#cloudlogin").click();
+                const result=await response;assert.ok([400,401,422].includes(result.status()),"Unexpected auth response: "+result.status());
+                await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
+                console.log("PASS "+name+" published cloud configuration, registration policy, real auth rejection");
+                await ctx.close();
+              }finally{await browser.close()}
+            }
+          })().catch(e=>{console.error(e.message);process.exitCode=1});
+          NODE
+
+      - name: Confirm live verification completed
+        run: printf '\n### Live browser, install metadata and cloud smoke passed\n' >> "$GITHUB_STEP_SUMMARY"
