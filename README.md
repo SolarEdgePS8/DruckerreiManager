@@ -9,7 +9,11 @@ Der Quellcode liegt unter `game/werkstatt/src/`. `career.js` verwaltet Betriebsr
 Bei der ersten Übernahme eines früheren Kombinationsspielstands werden Zentral- und Werkguthaben sowie die Kredite zusammengeführt. Laufende Demo-Aufträge gehen mit Restmenge, Termin und vereinbartem Preis in die Auftragsliste. Druckmaschinen, Ausbaustufen, Personal, Fähigkeiten und Trophäen werden übernommen. Die Kennzeichnung im gespeicherten Stand verhindert eine zweite Gutschrift. Lokale Speicherplätze des eigenständigen ZIP-Spiels sind im Profildialog auswählbar.
 
 
-## Ranked career / masteries
+## Industry expansion foundation
+
+65 talents / 325 ranks, 97 trophies, 15 factory-life incidents, 6 timed digital projects, virtual company card, existing worker mentorship, supplier contracts, campaigns, network upgrades and prestige. See [implementation and remaining scope](docs/industry-expansion-foundation.md). Existing native workshop, saves and free infrastructure retained.
+
+## Ranked career / masteries (historical)
 
 Current source: native workshop modules, not a second game. 28 talents across production, finance, management and prepress, each with five ranks (140 purchases); 48 trophies, including five three-tier mastery families. One skill point per 100 XP. Rank one keeps the original costs/effects; subsequent ranks add 15% of the base effect and require increasing investment and prerequisites. Career level, XP, unspent points and mastery progress are available in the factory HUD and dedicated career screen. The existing save version remains 1, with automatic rank-one migration for previously unlocked talents.
 

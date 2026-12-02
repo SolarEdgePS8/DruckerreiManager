@@ -26,7 +26,7 @@ const updated=JSON.parse(b(`
  JSON.stringify(readSave());
 `));
 const resumed=simulation(updated);
-resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,200);`);
+resumed(`assert(Career.resume());assert.equal(Career.brief().skills.find(s=>s.key==='lean').rank,5);assert(Career.brief().trophies.find(t=>t.key==='mastery-studio-1').earned);assert.equal(Career.progress().maxRanks,325);`);
 const invalid=structuredClone(updated);invalid.skillRanks.lean=6;
 simulation(invalid)(`assert.equal(Career.progress().ranks,0);`);
 const overspent=structuredClone(updated);overspent.xp=0;

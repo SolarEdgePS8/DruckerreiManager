@@ -149,7 +149,7 @@ const ACCOUNT = {
   revenue:'Marktumsatz', contract:'Großaufträge', supplies:'Material', energy:'Strom im Maschinenlauf', payroll:'Gehälter',
   fixed:'Miete und Standort', electricity:'Strom Grundlast', water:'Wasser und Abwasser', overhead:'Versicherung, Internet und Betrieb',
   tax:'Finanzamt', interest:'Zinsen', setup:'Rüstkosten', capex:'Investitionen', hiring:'Einstellungen',
-  freight:'Transporte', penalty:'Vertragsstrafen', equity:'Gründungskapital', loan:'Kreditaufnahme', repay:'Tilgung'
+  freight:'Transporte', penalty:'Vertragsstrafen', equity:'Gründungskapital', loan:'Kreditaufnahme', repay:'Tilgung', cardDraw:'Firmenkarte Finanzierung',cardRepay:'Firmenkarte Tilgung',cardInterest:'Firmenkarte Zinsen'
 };
 const moneyRound = value => Math.round((value + Number.EPSILON) * 100) / 100;
 const count = entries => Object.values(entries).reduce((sum, value) => sum + value, 0);
@@ -161,18 +161,21 @@ const productSteps = p => PRODUCTS[p].route.map(op => FINISH[op].verb).join(' �
 function book(g, type, amount, site = null, at = g.t) {
   if(amount<0&&typeof Career!=="undefined")amount*=Career.costFactor(type);
   amount = moneyRound(amount);
-  if (!amount) return;
+  if (!amount) return 0;
+  const card=type==='supplies'&&amount<0&&typeof Career!=='undefined'?Career.cardFunding(-amount):0;
   g.cash = moneyRound(g.cash + amount);
   g.total[type] = moneyRound((g.total[type] || 0) + amount);
   g.ledger.unshift({ t:at, type, amount, site:site?.id ?? null });
   if (g.ledger.length > 140) g.ledger.pop();
-  if (!['equity','loan','repay'].includes(type)) {
+  if (!['equity','loan','repay','cardDraw','cardRepay'].includes(type)) {
     g.hourNet = moneyRound(g.hourNet + amount);
     if (site) {
       site.hourNet = moneyRound(site.hourNet + amount);
       site.total[type] = moneyRound((site.total[type] || 0) + amount);
     }
   }
+  if(card>0)book(g,'cardDraw',card,null,at);
+  return amount;
 }
 
 function report(g, site, text) {
@@ -332,7 +335,7 @@ function operatingRates(site) {
 const siteFixed=site=>count(operatingRates(site));
 const totalFixed=g=>g.sites.reduce((sum,site)=>sum+siteFixed(site),0);
 const operatingResult=g=>moneyRound(Object.entries(g.total).reduce((sum,[key,value])=>
-  ['equity','loan','repay','tax','capex','shadowRevenue','sanctions'].includes(key)?sum:sum+value,0));
+  ['equity','loan','repay','cardDraw','cardRepay','tax','capex','shadowRevenue','sanctions'].includes(key)?sum:sum+value,0));
 function ensureFinance(g) {
   return g.finance??={payroll:{},taxBase:monthAt(g.t)<12?0:operatingResult(g),taxBills:[],lastPayroll:null};
 }
@@ -753,7 +756,7 @@ function buyRaw(g,site,material,quantity,rates,automatic=false) {
   if (!(material in MATERIALS)) return 0;
   const price = materialQuote(g,site,material,rates);
   const reserve = automatic ? siteFixed(site)+wageBill(site,g.t)+3 : 0;
-  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)-reserve+.000001)/price)));
+  const qty = Math.max(0,Math.min(quantity,room(g,site,'raw'),Math.floor((spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)-reserve+.000001)/(price*(typeof Career!=='undefined'?Career.costFactor('supplies'):1)))));
   if (!qty) return 0;
   book(g,'supplies',-qty*price,site);
   site.raw[material] += qty;
@@ -902,12 +905,12 @@ function transferQuote(g,from,to,lane,key,quantity) {
   if (qty < 1 || qty > from[lane][key] || qty > room(g,to,lane) || !Number.isFinite(qty)) return null;
   const a = REGIONS[from.id], b = REGIONS[to.id];
   const distance = Math.hypot(a.x-b.x,a.y-b.y) / 32;
-  return { from:from.id, to:to.id, lane, key, qty, fee:moneyRound(5+distance*4+qty*.28), due:g.t+9+distance*7 };
+  return { from:from.id, to:to.id, lane, key, qty, fee:moneyRound(5+distance*4+qty*.28), due:g.t+(9+distance*7)*(typeof Career!=='undefined'?Career.networkTravel():1) };
 }
 
 function transfer(g,from,to,lane,key,qty) {
   const ticket = transferQuote(g,from,to,lane,key,qty);
-  if (!ticket || spendingRoom(g)<ticket.fee) return false;
+  if (!ticket || spendingRoom(g)<ticket.fee*(typeof Career!=='undefined'?Career.costFactor('freight'):1)) return false;
   book(g,'freight',-ticket.fee,from);
   from[lane][key] -= ticket.qty;
   g.transfers.push(ticket);

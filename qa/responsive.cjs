@@ -38,7 +38,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     await p.locator('#account-close').click();
     assert(await p.locator('.career-shortcut').count()>0);
     assert(await p.locator('.career-hud').isVisible());assert(await p.locator('.career-hud progress').count()>=1);
-    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),40);assert.equal(await p.locator('.career-pips').count(),40);assert.equal(await p.locator('.career-trophy').count(),72); assert.equal(await p.locator('[data-act=director-focus]').count(),4); // native order/workbench integration
+    await button('tab','career').click();assert.equal(await p.locator('#other-pane h2').first().innerText(),'Career');assert.equal(await p.locator('.career-node').count(),65);assert.equal(await p.locator('.career-pips').count(),65);assert.equal(await p.locator('.career-trophy').count(),97); assert.equal(await p.locator('[data-act=director-focus]').count(),4); // native order/workbench integration
     for(const key of ['desk','layout','studio','director','career','machines','staff','warehouse','regions','market','money','hall']){
      if(!(await button('tab',key).count()))await button('detail-nav').click();
      await button('tab',key).click();
@@ -53,7 +53,10 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profil/);
     assert.equal(await button('tab','hall').innerText(),'Werkhalle');
     await p.locator('#account-close').click();
-    await button('tab','director').click();await button('director-ceo','negotiate').click();
+    await button('tab','director').click();assert.equal(await p.locator('.industry-finance,.industry-team,.industry-digital,.industry-market,.industry-network,.industry-events,.industry-balance').count(),7);
+    await button('director-industry','card-upgrade').click();assert.match(await p.locator('.industry-finance').innerText(),/Classic/);
+    await button('director-industry','card-toggle').click();assert.equal(await p.evaluate(()=>Career.brief().expansion.cardOn),true);
+    await button('director-industry','card-toggle').click();await button('director-ceo','negotiate').click();
     assert.equal(await p.evaluate(()=>g.cash),8150);
     await button('director-biz','loan').click();assert.equal(await p.evaluate(()=>g.cash),18150);
     await button('director-biz','repay').click();assert.equal(await p.evaluate(()=>g.debt),0);

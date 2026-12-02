@@ -118,7 +118,7 @@ function competition(g,site,p) {
   const sale=(currentHour(g)+index*3)%11>=8;
   const listed=(rival[2]-(sale?.11:0))*(p===rival[1]?.94:1.04);
   const push=site.shop?.campaign&&site.shop.campaign.until>g.t?CAMPAIGNS[site.shop.campaign.kind][3]:0;
-  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?(sale?.81:.94):1};
+  return {name:rival[0],specialty:rival[1],sale,listed,push,impact:p===rival[1]?Math.min(1,(sale?.81:.94)/(typeof Career!=='undefined'?Career.rivalFactor():1)):1};
 }
 function startCampaign(g,site,kind) {
   const item=CAMPAIGNS[kind];
@@ -279,7 +279,7 @@ function newOrder(g,site,id,percent=100,custom=null) {
   const spec=custom??orderAvailable(g,site).find(option=>option.id===id);
   if(!spec) return null;
   const market=competition(g,site,spec.p);
-  const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19);
+  const ceiling=spec.budget*(spec.id==='cafe'||spec.starter?1:1.035+Math.min(.09,(site.shop.reputation-90)*.003)+(market.sale&&spec.p===market.specialty?-.045:0)+market.push*.19+(typeof Career!=='undefined'?Career.quoteHeadroom():0));
   if(Math.round(spec.budget*percent/100)>ceiling) return null;
   const price=Math.round(offerPrice(spec,percent)*(typeof Career==="undefined"?1:Career.salesFactor()));
   if(custom||spec.publicOffer){g.shop.templates[id]=spec;BY_ORDER[id]=spec;}
@@ -323,8 +323,8 @@ function cancelJob(g,site,job) {
 }
 function orderCost(job,key,amount,g,site,charge=true) {
   if(!amount)return;
-  job.costs[key]=moneyRound((job.costs[key]||0)+amount);
-  if(charge)book(g,key,-amount,site);
+  const actual=charge?-book(g,key,-amount,site):amount;
+  job.costs[key]=moneyRound((job.costs[key]||0)+actual);
 }
 function getOrderPress(site,job) {
   return site.presses.find(press=>press.id===job.press);
@@ -405,10 +405,9 @@ function buySheetStock(g,site,job,expedite=false) {
   const cost=moneyRound(qty*stock.price*REGIONS[site.id].quote*marketPulse(g,site).materials*(expedite?1.16:1));
   const reserved=orderStockUsed(site,stock.unit);
   const shelf=sheetCapacity(site,stock.unit);
-  if(spendingRoom(g)<cost||reserved+qty>shelf)return false;
+  if(spendingRoom(g)+(typeof Career!=='undefined'?Career.cardAvailable():0)<cost*(typeof Career!=='undefined'?Career.costFactor('supplies'):1)||reserved+qty>shelf)return false;
   const entry=site.shop.stock[spec.stock]??{qty:0,value:0};
-  entry.qty+=qty;entry.value+=cost;site.shop.stock[spec.stock]=entry;
-  book(g,'supplies',-cost,site);
+  entry.qty+=qty;entry.value+=-book(g,'supplies',-cost,site);site.shop.stock[spec.stock]=entry;
   recordDock(g,site,'loading','material',stock.name);
   return true;
 }
@@ -447,7 +446,7 @@ function productionQuote(g,site,job,press) {
   const finish=spec.route.map(op=>({op,inside:installedFinish(site,op)>0}));
   const partner=partnerPrice(g,site,spec);
   return {partner,partnerAdvance:partnerDeposit(partner),partnerMinutes:Math.ceil(56+Math.min(105,spec.copies/95)),
-    own:moneyRound(calc.material*marketPulse(g,site).materials+calc.forms+calc.machine+5+3+(spec.pay?9:5)+finish.reduce((sum,it)=>sum+(it.inside?4+calc.base*.017:26+calc.base*.065),0)),
+    own:moneyRound(calc.material*marketPulse(g,site).materials*(typeof Career!=='undefined'?Career.costFactor('supplies'):1)+calc.forms+calc.machine+5+3+(spec.pay?9:5)+finish.reduce((sum,it)=>sum+(it.inside?4+calc.base*.017:26+calc.base*.065),0)),
     ownMinutes:Math.ceil(setup+(calc.forms?17:0)+Math.max(7,Math.ceil((calc.base+calc.waste)/rate*60))*calc.passes/RUN_MODES[job.mode][1]+
       finish.reduce((sum,it)=>sum+(it.inside?6:30)+calc.base/48,0)+14+flowPreview(site,job.spec).distance*.11),
     outside:finish.filter(it=>!it.inside).map(it=>it.op),need:calc.base+calc.waste};
