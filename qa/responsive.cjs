@@ -53,7 +53,7 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
     assert.match(await p.locator('#navsaves').innerText(),/Profil/);
     assert.equal(await button('tab','hall').innerText(),'Werkhalle');
     await p.locator('#account-close').click();
-    await button('tab','director').click();assert.equal(await p.locator('.industry-finance,.industry-team,.industry-digital,.industry-market,.industry-network,.industry-events').count(),6);
+    await button('tab','director').click();assert.equal(await p.locator('.industry-finance,.industry-team,.industry-digital,.industry-market,.industry-network,.industry-events,.industry-balance').count(),7);
     await button('director-industry','card-upgrade').click();assert.match(await p.locator('.industry-finance').innerText(),/Classic/);
     await button('director-industry','card-toggle').click();assert.equal(await p.evaluate(()=>Career.brief().expansion.cardOn),true);
     await button('director-industry','card-toggle').click();await button('director-ceo','negotiate').click();
