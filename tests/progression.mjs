@@ -81,3 +81,5 @@ console.log('PASS cross-discipline prerequisites, matching focus, applied modifi
 import './character.mjs';
 
 import './career-goals.mjs';
+
+import './disasters.mjs';
