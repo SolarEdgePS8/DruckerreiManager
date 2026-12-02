@@ -22,7 +22,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - name: Checkout private source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -167,6 +167,24 @@ jobs:
           cp "$RUNNER_TEMP/cloud-source.html" game/index.html
           node qa/cloud-browser.cjs
           cp "$RUNNER_TEMP/configured-game.html" game/index.html
+
+      - name: Require full area navigation and scroll acceptance before publishing
+        env:
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: |
+          cp game/index.html "$RUNNER_TEMP/configured-ui-game.html"
+          cp "$RUNNER_TEMP/cloud-source.html" game/index.html
+          node qa/mobile-touch.cjs
+          cp "$RUNNER_TEMP/configured-ui-game.html" game/index.html
+
+      - name: Upload private UI screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: release-ui-scroll-audit
+          path: qa-artifacts/
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Save verified encrypted release in private staging branch
         env:

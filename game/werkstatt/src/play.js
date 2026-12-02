@@ -15,6 +15,8 @@ const referenceTheme=window.matchMedia('(prefers-color-scheme: dark)');
 let g=null, viewMode='menu', pane='hall', speed=0, autoSlot=null, task=null, saveMessage='', timer=null, hiddenAt=0;
 let regionFocus=null, themePreference=null;
 let detailOpen=false;
+// UI-only page history; never serialized in a save or shared between profiles.
+let journey=[], journeyIndex=-1, journeyOwner=null;
 let shiftRecap=null;
 let selectedOperator=0;
 const openDetails=new Set();
@@ -213,7 +215,8 @@ function showScreen(value) {
   el('exit-view').hidden=viewMode!=='exit';
   el('game-head').hidden=viewMode!=='play';
   el('mobile-nav').hidden=viewMode!=='play';
-  if(viewMode==='play') render(true);
+  if(viewMode==='play') {if(journeyOwner!==g||!journey.length){journeyOwner=g;journey=[{key:pane,y:0}];journeyIndex=0;}render(true);}
+  else {journey=[];journeyIndex=-1;journeyOwner=null;}
   if(viewMode==='found')renderFoundation();
 }
 function renderFoundation() {
@@ -460,6 +463,7 @@ function presentHeader(site) {
   el('mobile-speed-icon').textContent=speed?'Ⅱ':'▶';
   el('mobile-speed-label').textContent=speed?'Pause':(Career.language()==='en'?'Play':'Start');
   el('mobile-pause').disabled=Boolean(g.careerEnded);
+  renderJourney();
 }
 function describePress(site,press) {
   if(!pressPlaced(site,press))return 'Noch nicht aufgestellt';
@@ -487,7 +491,8 @@ function renderHall(site) {
     '</strong>'+button('tab','money','Liquidität prüfen',{css:'small'})+'</div>':'';
   const creditNote=tipped?'<div class="issue"><strong>'+(spendingRoom(g)>0?'Überziehung genutzt':'Überziehungslinie ausgeschöpft')+'</strong>'+
     button('tab','money','Finanzen',{css:'small'})+'</div>':'';
-  mount('starter-tip',paused+creditNote+short+breakdown+careerShortcut(site)+'<div class="founder-status">'+(site.shop.founderRetired?'Chef nur in der Geschäftsführung':founderHours(g).here?'Chef im Betrieb bis '+clock(founderHours(g).closes).split(' · ')[1]:'Chef außer Haus · zurück um 08:00')+'</div>');
+  mount('starter-tip',paused+creditNote+short+breakdown+'<div class="founder-status">'+(site.shop.founderRetired?'Chef nur in der Geschäftsführung':founderHours(g).here?'Chef im Betrieb bis '+clock(founderHours(g).closes).split(' · ')[1]:'Chef außer Haus · zurück um 08:00')+'</div>');
+  mount('hall-career-shortcut',careerShortcut(site));
   const focused=document.activeElement;
   if(!(focused&&el('workbench').contains(focused)&&/INPUT|SELECT/.test(focused.tagName)))mount('workbench',renderWorkbench(site));
   const work=Object.values(site.queue).reduce((sum,queue)=>sum+count(queue),0);
@@ -790,13 +795,48 @@ function render(force=false) {
   if(g.notice) { alertUser(g.notice);g.notice=''; }
 }
 
-function switchPane(key) {
-  if(!['desk','hall'].includes(key)&&!(key in screens))return;
+const journeyNames={hall:['Werkhalle','Factory floor'],desk:['Aufträge','Orders'],planning:['Produktionsplan','Planning'],layout:['Grundriss','Floor plan'],director:['Betriebsleitung','Management'],studio:['Vorstufenstudio','Prepress studio'],career:['Karriere','Career'],machines:['Maschinen','Machines'],staff:['Personal','Staff'],warehouse:['Lager','Warehouse'],regions:['Standorte','Locations'],market:['Markt','Market'],money:['Finanzen','Finance']};
+function renderJourney(){
+  const en=Career.language()==='en',select=el('journey-select'),back=el('journey-back'),forward=el('journey-forward');
+  if(!select)return;
+  const lang=en?'en':'de';
+  if(select.dataset.lang!==lang){select.replaceChildren(...Object.entries(journeyNames).map(([key,names])=>new Option(names[en?1:0],key)));select.dataset.lang=lang;}
+  select.value=pane;select.setAttribute('aria-label',en?'Choose area':'Bereich wechseln');
+  el('journey-label').textContent=en?'Current area':'Aktueller Bereich';
+  el('journey-nav').setAttribute('aria-label',en?'Page history':'Seitenverlauf');
+  back.textContent=en?'← Back':'← Zurück';forward.textContent=en?'Forward →':'Weiter →';
+  back.disabled=journeyIndex<=0;forward.disabled=journeyIndex>=journey.length-1;
+}
+function scrollToJourney(){
+  if(matchMedia('(max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse)').matches){
+    window.scrollTo({top:window.scrollY+el('journey-anchor').getBoundingClientRect().top,behavior:'instant'});
+  }else window.scrollTo({top:0,behavior:'instant'});
+}
+function switchPane(key,historyMove=false) {
+  if(!Object.hasOwn(journeyNames,key))return;
+  if(!historyMove){
+    if(journeyOwner!==g||journey[journeyIndex]?.key!==pane){journeyOwner=g;journey=[{key:pane,y:window.scrollY}];journeyIndex=0;}
+    if(key!==pane){
+      journey[journeyIndex].y=window.scrollY;
+      journey.splice(journeyIndex+1);journey.push({key,y:0});
+      if(journey.length>50)journey.shift();journeyIndex=journey.length-1;
+    }
+  }
   detailOpen=key in screens&&!['layout','career','director','studio','planning'].includes(key);
   pane=key;
   render(true);
-  if(matchMedia('(max-width:760px), (max-width:950px) and (max-height:500px) and (pointer:coarse)').matches){const dest=el(key==='hall'?'hall-pane':key==='desk'?'desk-pane':'other-pane');dest?.scrollIntoView({block:'start',behavior:'instant'});}else window.scrollTo(0,0);
+  if(!historyMove)scrollToJourney();
 }
+function moveJourney(delta){
+  const next=journeyIndex+delta;
+  if(next<0||next>=journey.length)return;
+  journey[journeyIndex].y=window.scrollY;
+  journeyIndex=next;const entry=journey[next];
+  switchPane(entry.key,true);window.scrollTo({top:entry.y,behavior:'instant'});
+}
+el('journey-select').addEventListener('change',event=>switchPane(event.target.value));
+const mastForJourney=document.querySelector('.mast');
+if(typeof ResizeObserver==='function'&&mastForJourney)new ResizeObserver(()=>document.documentElement.style.setProperty('--mast-height',mastForJourney.offsetHeight+'px')).observe(mastForJourney);
 function advanceManual(role,key,operator=0) {
   if(operator===0&&findSite()?.shop.founderRetired)return;
   const site=findSite();
@@ -902,7 +942,7 @@ document.addEventListener('click',event=>{
   if(act==='new'&&Career.resume())return;
   if(act==='load'){Career.accounts();return;}
   if(act==='save'){autosave();Career.accounts();return;}
-  if(g?.careerEnded&&viewMode==='play'&&!['menu','tab','detail-nav','theme','close'].includes(act)){alertUser('Die Geschäftsführung wurde abberufen.');return;}
+  if(g?.careerEnded&&viewMode==='play'&&!['menu','tab','detail-nav','theme','close','journey-back','journey-forward'].includes(act)){alertUser('Die Geschäftsführung wurde abberufen.');return;}
   if(act==='theme') {
     themePreference=document.documentElement.dataset.theme==='dark'?'light':'dark';
     try { localStorage.setItem(THEME_KEY,themePreference); } catch {}
@@ -975,6 +1015,8 @@ document.addEventListener('click',event=>{
       }
       break;
     case 'tab': switchPane(key);return;
+    case 'journey-back': moveJourney(-1);return;
+    case 'journey-forward': moveJourney(1);return;
     case 'hall-offers': dialog('Aufträge annehmen',orderCatalogue(site));return;
     case 'hall-ticket':
       g.shop.selected[site.id]=Number(key);

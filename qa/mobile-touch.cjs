@@ -22,6 +22,33 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  await tap('.plan-job [data-act=job-priority]');assert.equal(await p.evaluate(()=>findSite().shop.jobs[0].priority),false);
  await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),1);await tap('#mobile-pause');assert.equal(await p.evaluate(()=>speed),0);
  for(const key of ['hall','desk','planning','director','career']){await tap('#mobile-nav [data-key='+key+']');assert.equal(await nav.locator('[data-key='+key+']').getAttribute('aria-current'),'page');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+key+' overflow')}
+ // Audit every native area at viewport top, middle and bottom, including history traversal.
+ const allAreas=['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money'];
+ const shotDir='qa-artifacts/'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-');fs.mkdirSync(shotDir,{recursive:true});
+ for(const key of allAreas){
+  await p.locator('#journey-select').selectOption(key);
+  assert.equal(await p.evaluate(()=>pane),key);
+  assert.equal(await p.locator('#journey-select').inputValue(),key);
+  assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),name+' '+key+' overflow');
+  const current=p.locator(key==='hall'?'#hall-pane':key==='desk'?'#desk-pane':'#other-pane');
+  assert(await current.isVisible());
+  assert(await current.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('#command-center'))&Node.DOCUMENT_POSITION_FOLLOWING)),name+' '+key+' task-first DOM');
+  assert(await p.evaluate(()=>Boolean(document.querySelector('#command-center').compareDocumentPosition(document.querySelector('#career-hud'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+  const pageStart=await p.evaluate(()=>scrollY);
+  for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
+   await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
+   await p.screenshot({path:shotDir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
+   assert(await nav.isVisible());
+   const dock=await nav.boundingBox();assert(dock&&dock.y>=0&&dock.y+dock.height<=v.height+1,name+' dock viewport');
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
+ }
+ const moneyOffset=await p.evaluate(()=>scrollY);
+ await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'market');
+ await tap('#journey-back');assert.equal(await p.evaluate(()=>pane),'regions');
+ await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'market');
+ await tap('#journey-forward');assert.equal(await p.evaluate(()=>pane),'money');assert(Math.abs(await p.evaluate(()=>scrollY)-moneyOffset)<=3,name+' history scroll restoration');
+ await tap('#journey-back');await p.locator('#journey-select').selectOption('hall');assert(await p.locator('#journey-forward').isDisabled());
  await tap('#mobile-nav [data-key=director]');await tap('.living-panel [data-key=enable]');assert.equal(await p.evaluate(()=>g.living.enabled),true);await tap('.living-panel [data-key=pv]');assert.equal(await p.evaluate(()=>livingSite(g,findSite()).pv),1);await p.locator('.world-panel summary').tap();assert(await p.locator('.world-panel [data-key=hall]').isVisible());await p.locator('.world-panel [data-key=hall]').tap();assert(await p.evaluate(()=>worldState(g).halls[findSite().id].due>0));await p.locator('.living-panel [data-change=graphics]').selectOption('eco');assert.equal(await p.evaluate(()=>document.documentElement.dataset.graphics),'eco');
  await tap('#navsaves');assert(await p.locator('#savenow').isVisible());const s=await p.locator('#savenow').boundingBox();assert(s.y>=0&&s.y+s.height<=v.height+1,name+' save button above fold '+JSON.stringify(s));await tap('#savenow');assert.match(await p.locator('#savestatus').innerText(),/lokal gespeichert/);
  await p.locator('#account-language').selectOption('en');await tap('#account-close');assert.match(await nav.locator('[data-key=desk]').innerText(),/Orders/);await tap('#mobile-nav [data-key=desk]');
@@ -33,5 +60,25 @@ const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
  await p.reload();await tap('[data-act=new]');assert.equal(await p.evaluate(()=>Career.characterBrief().classId),'operator');assert.equal(await p.locator('.character-hud .character-portrait-small').count(),1);
  assert.deepEqual(errors,[]);await ctx.close();console.log('PASS '+name+' real touch: first order, priority on/off, pause/resume, 5 screens, no page overflow, save above fold and English dock');
  }finally{await b.close()}
- }}finally{server.close()}
+ }
+ for(const [profile,opts] of [['desktop',{viewport:{width:1440,height:900}}],['tablet',{viewport:{width:768,height:1024},hasTouch:true}]]){
+ const desktop=await chromium.launch();try{
+  const p=await desktop.newPage(opts),errors=[];p.on('pageerror',e=>errors.push(e.message));
+  await p.goto(url);await p.locator('[data-act=new]').click();await p.locator('#new-form input').fill('Desktop QA');await p.locator('#new-form button').click();await p.locator('[data-act=rent-first][data-key=hafen]').click();
+  const dir='qa-artifacts/'+profile;fs.mkdirSync(dir,{recursive:true});
+  for(const key of ['hall','desk','planning','layout','director','studio','career','machines','staff','warehouse','regions','market','money']){
+   await p.locator('#journey-select').selectOption(key);assert.equal(await p.evaluate(()=>pane),key);
+   const pageStart=await p.evaluate(()=>scrollY);
+  for(const [suffix,ratio] of [['top',0],['middle',.5],['bottom',1]]){
+    await p.evaluate(({r,start})=>window.scrollTo({top:start+r*Math.max(0,document.documentElement.scrollHeight-innerHeight-start),behavior:'instant'}),{r:ratio,start:pageStart});
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Desktop '+key+' overflow');
+    await p.screenshot({path:dir+'/'+key+'-'+suffix+'.png',animations:'disabled'});
+   }
+  }
+  await p.locator('#journey-back').click();assert.equal(await p.evaluate(()=>pane),'market');
+  await p.locator('#journey-forward').click();assert.equal(await p.evaluate(()=>pane),'money');
+  assert.deepEqual(errors,[]);await p.close();console.log('PASS '+profile+' all areas and history');
+ }finally{await desktop.close()}
+ }
+ }finally{server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
