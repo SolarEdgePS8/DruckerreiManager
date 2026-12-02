@@ -13,6 +13,7 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
  const site=g.sites[0];site.shop.staffProduction=true;site.shop.autoSales=false;site.shop.idleRoute='partner';
  assert(setDispatchPolicy(site,'${policy}'));
  const initial=g.cash;
+ const limit=overdraftLimit(g);assert(interest(g,-1e9)===interest(g,-limit));assert(interest({...g,debt:10000},0)<.16);
  for(const role of ['supervisor','prepress']){const p=hire(g,site,candidates(g)[0].id);assert(p);p.role=role;p.shift='early';}
  Career.checkpoint();
  let day=sameDay(g.t),last=-1,minimum=g.cash,stopped=null;
@@ -59,6 +60,7 @@ for(const seed of seeds)for(const mode of ['normal','hard','hardcore'])for(const
  JSON.stringify({summary,state:s})
  `));
  assert(raw.summary.paid>0,'strategy must complete actual orders');
+ assert(raw.summary.minimum>-(horizon*2500+10000),'unbounded debt spiral');
  simulation(raw.state)(`assert(Career.resume());const xp=Career.progress().xp;Career.checkpoint();assert.equal(Career.progress().xp,xp);`);
  metrics.push(raw.summary);console.log('NATIVE_BALANCE '+JSON.stringify(raw.summary));
 }

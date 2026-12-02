@@ -398,7 +398,10 @@ function creditStrength(g) {
 const overdraftLimit=g=>g.sites.length?120*g.sites.length+Math.floor(creditStrength(g)*.15):0;
 const spendingRoom=g=>Math.max(0,moneyRound(g.cash+overdraftLimit(g)));
 const canSpend=(g,amount)=>amount<=0||spendingRoom(g)>=amount;
-const interest = (g,cash=g.cash) => moneyRound(g.debt*.013+Math.max(0,-cash)*.018);
+// A game year has 360 days; charge annual nominal rates per simulated hour, not 1.8% each hour.
+// No capitalisation of unpaid overdraft interest above the approved credit line.
+const CREDIT_YEAR_HOURS=360*24;
+const interest = (g,cash=g.cash) => moneyRound((Math.max(0,g.debt)*.13+Math.min(Math.max(0,-cash),overdraftLimit(g))*.18)/CREDIT_YEAR_HOURS);
 const loanLimit = g => 450+g.sites.length*250+Math.floor(creditStrength(g)*.35);
 function drawCredit(g,request=150) {
   const amount=Math.max(0,Math.min(request,loanLimit(g)-g.debt));
