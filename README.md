@@ -92,6 +92,16 @@ Belastung (0–100) steigt bei Betrieb, Überstunden und Krisen, sinkt durch Ruh
 
 Save-Schema v1 bleibt erhalten; `character.v=1` wird optional migriert, validiert und zusammen mit dem bestehenden lokalen/Cloud-Spielstand gespeichert. Keine neue Datenbank, keine kostenpflichtigen Dienste. Regression: `node tests/character.mjs`, zusätzlich eingebunden in `node tests/progression.mjs`. Desktop-/Mobile-Browserabnahme und verschlüsseltes Deployment bleiben verpflichtend.
 
+## Langzeitkarriere: Ziele und Level (Entwicklungsstand 02.12.2026)
+
+Die bestehende XP- und Levelrechnung bleibt unverändert. Zehn Karrieretitel reichen vom Gründer (Level 1) bis zum Druckimperium (Level 100); weitere Level bleiben möglich. Der Karrierepfad zeigt den nächsten Titel, den aktuellen XP-Fortschritt und die erreichten Meilensteine.
+
+47 Ziele in acht separaten Zielreihen: Karrierelevel, erledigte und pünktliche Aufträge, Umsatz, bestandene Audits, Digitalprojekte, Skillränge und Standorte. Jede Reihe hat fünf oder sechs aufeinanderfolgende Stufen. Zielwerte kommen direkt aus der bestehenden Simulation. Ein freigeschaltetes Ziel kann verfolgt werden; der HUD zeigt den Fortschritt im laufenden Spiel. Erreichte Belohnungen müssen einmalig abgeholt werden; sie wirken permanent (multiplikativ zu vorhandenen Faktoren, Auditpunkte additiv) auf Kapazität, Vertrieb, Ausschussfaktor, Fixkosten, Audit, Prepress-Zeit, Verschleiß oder Materialkosten. Keine zusätzliche Geld- oder XP-Gutschrift.
+
+Das optionale Feld `careerGoals.v=1` enthält eindeutige beanspruchte Ziel-IDs und das verfolgte Ziel. Alte Spielstände übernehmen XP, Charakter, Skills und Unternehmenskennzahlen unverändert; bereits erfüllte Zielstufen können nachträglich in Reihenfolge beansprucht werden. Ungültige IDs, Duplikate und übersprungene Stufen werden beim Laden abgelehnt. Keine neue Datenbank oder kostenpflichtige Infrastruktur.
+
+Prüfung: `node tests/career-goals.mjs`, zusätzlich im Progression-Gate eingebunden. Mobile- und Release-Browsertests prüfen die Zielkarten, Fortschrittsanzeige, Auswahl, Belohnung, Neuladen und horizontale Überläufe.
+
 ## Entwicklung
 
 `game/index.html` ist der eigenständige HTML-Spielbundle. Änderungen auf einem Entwicklungsbranch erstellen, testen und per Pull Request in main übernehmen.
