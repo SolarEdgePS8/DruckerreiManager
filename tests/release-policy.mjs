@@ -2,7 +2,7 @@ import {validateReleaseEvidence, validateMergeEvidence, REQUIRED_WORKFLOWS} from
 const sha=c=>c.repeat(40);
 const repo='SolarEdgePS8/DruckerreiManager',head=sha('a'),source=sha('b'),base=sha('c'),tree=sha('d');
 const fixture=()=>({repo,source,currentMain:source,previousMain:base,headTree:tree,sourceTree:tree,
- pr:{number:24,merged:true,merge_commit_sha:source,base:{ref:'main'},head:{sha:head,repo:{full_name:repo}},user:{login:'SolarEdgePS8'}},
+ pr:{number:24,merged:true,merge_commit_sha:source,base:{ref:'main'},head:{sha:head,ref:'hardening/test',repo:{full_name:repo}},user:{login:'SolarEdgePS8'}},
  reviews:[{id:1,user:{login:'epitonius-coder'},state:'APPROVED',commit_id:head,body:'VISUAL-QA: PASS\nhttps://github.com/'+repo+'/actions/runs/2'}],
  runs:Object.fromEntries(REQUIRED_WORKFLOWS.map((w,i)=>[w,[{id:i+1,path:'.github/workflows/'+w,event:'pull_request',run_number:10,run_attempt:1,head_sha:head,status:'completed',conclusion:'success',pull_requests:[{number:24,head:{sha:head},base:{ref:'main',sha:base}}]}]])),
  artifacts:[{name:'mobile-ui-scroll-audit',expired:false,size_in_bytes:100,workflow_run:{id:2}}]});
@@ -34,4 +34,11 @@ fail('incorrect screenshot run',f=>f.artifacts[0].workflow_run.id=3);
 const open=fixture();open.pr.merged=false;delete open.pr.merge_commit_sha;
 validateMergeEvidence(open);count++;console.log('PASS reviewed open PR preflight');
 open.pr.base.ref='other';let wrongBase=false;try{validateMergeEvidence(open)}catch{wrongBase=true}if(!wrongBase)throw Error('Merge to unexpected base accepted');count++;console.log('PASS reject unexpected merge target');
+const manual=f=>{for(const w of REQUIRED_WORKFLOWS){const r=f.runs[w][0];r.event='workflow_dispatch';r.head_branch=f.pr.head.ref;r.head_repository={full_name:repo};r.repository={full_name:repo};r.pull_requests=[];}};
+pass('exact-head manual dispatch fallback',manual);
+fail('manual run from other branch',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_branch='main'});
+fail('manual run from other repository',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_repository.full_name='other/repo'});
+fail('manual run for old SHA',f=>{manual(f);f.runs['mobile-touch.yml'][0].head_sha=sha('e')});
+fail('manual run still running',f=>{manual(f);f.runs['mobile-touch.yml'][0].status='in_progress'});
+fail('manual run without independent review',f=>{manual(f);f.reviews=[]});
 console.log(count+' release-policy cases passed');

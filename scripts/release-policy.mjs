@@ -13,6 +13,16 @@ export function validateReleaseEvidence({repo, source, currentMain, pr, headTree
   ensure(/^[a-f0-9]{40}$/.test(headTree || '') && headTree === sourceTree, 'Merged tree differs from tested PR head; use up-to-date branch and squash/merge');
   return {source,...validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts})};
 }
+// PR checks bind the exact base; manually dispatched checks bind the exact branch/head.
+// Callers independently verify that current/previous main is an ancestor of the PR head.
+export function latestEvidenceRun({repo,pr,previousMain,runs,workflow}) {
+  const head=pr.head.sha;
+  return (runs[workflow] || []).filter(run =>
+    run.path === '.github/workflows/' + workflow && run.head_sha === head &&
+    (run.event === 'pull_request' && run.pull_requests?.some(p=>p.number===pr.number&&p.head?.sha===head&&p.base?.ref==='main'&&p.base?.sha===previousMain) ||
+     run.event === 'workflow_dispatch' && run.head_branch===pr.head.ref && login(run.head_repository?.full_name)===login(repo) && login(run.repository?.full_name)===login(repo))
+  ).sort((a,b)=>b.run_number-a.run_number||b.run_attempt-a.run_attempt||b.id-a.id)[0];
+}
 export function validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifacts}) {
   ensure(/^[a-f0-9]{40}$/.test(previousMain || ''), 'Missing current/previous main SHA');
   ensure(pr?.base?.ref==='main' && login(pr.head?.repo?.full_name)===login(repo), 'Expected same-repository PR targeting main');
@@ -20,11 +30,7 @@ export function validateMergeEvidence({repo,pr,previousMain,reviews,runs,artifac
   ensure(/^[a-f0-9]{40}$/.test(head || ''), 'Missing PR head SHA');
   const accepted = {};
   for (const workflow of REQUIRED_WORKFLOWS) {
-    const relevant = (runs[workflow] || []).filter(run =>
-      run.path === '.github/workflows/' + workflow && run.event === 'pull_request' &&
-      run.head_sha === head && run.pull_requests?.some(p => p.number === pr.number && p.head?.sha === head && p.base?.ref === 'main' && p.base?.sha === previousMain)
-    ).sort((a,b) => b.run_number-a.run_number || b.run_attempt-a.run_attempt || b.id-a.id);
-    const latest = relevant[0];
+    const latest=latestEvidenceRun({repo,pr,previousMain,runs,workflow});
     ensure(latest?.status === 'completed' && latest.conclusion === 'success', 'Missing/latest non-green PR check: ' + workflow);
     accepted[workflow] = latest.id;
   }

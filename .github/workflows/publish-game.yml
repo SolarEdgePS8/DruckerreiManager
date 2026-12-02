@@ -36,13 +36,8 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Require independent review and exact tested merged PR
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REQUESTED_SOURCE: ${{ inputs.source_sha }}
-        run: |
-          node tests/release-policy.mjs
-          node scripts/release-gate.mjs
+      - name: Validate release policy tests before build
+        run: node tests/release-policy.mjs
 
       - name: Validate release credentials are configured
         env:
@@ -200,6 +195,14 @@ jobs:
           path: qa-artifacts/
           if-no-files-found: warn
           retention-days: 7
+
+      - name: Require independent review and exact tested merged PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED_SOURCE: ${{ inputs.source_sha }}
+        run: |
+          node tests/release-policy.mjs
+          node scripts/release-gate.mjs
 
       - name: Reject stale source before staging
         env:
