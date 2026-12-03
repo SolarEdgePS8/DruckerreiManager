@@ -23,7 +23,7 @@ A used code cannot create another account. To revoke an unused invitation, ident
 
 ## Player flow
 
-Open the password-protected game, select Spielstand, then Konto erstellen. Enter a chosen username, an individual password of at least 12 characters, the invitation, and save the generated recovery code privately. Confirm that the code has been saved. Sign in, then save or load the Cloud game. The existing website password remains unchanged and is independent of the account password.
+Open the password-protected game and select the prominent **Online-Konto erstellen** button on the start screen (or in the cloud section of the profile dialog). Registration is a focused view with field-specific feedback; local profiles are not online accounts. Enter a chosen username, an individual password of at least 12 characters, the invitation, and save the generated recovery code privately. Confirm that the code has been saved. Sign in, then save or load the Cloud game. The existing website password remains unchanged and is independent of the account password.
 
 The user can choose Passwort vergessen to reset the password with the old recovery code and a new code. Keep both codes if the operation is not confirmed. No real email is required: the server assigns a random internal alias. Do not send email to those aliases. Legacy email accounts still sign in but are not covered by this recovery flow.
 
