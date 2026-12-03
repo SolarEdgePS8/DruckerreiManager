@@ -60,3 +60,31 @@ assert.doesNotThrow(()=>livePolicy.exactBytes(Buffer.from('test'),Buffer.from('t
 assert.throws(()=>livePolicy.exactBytes(Buffer.from('old'),Buffer.from('new'),'stale'),/Published bytes differ/);
 assert.throws(()=>livePolicy.verifyMetadata({}),/Missing/);
 console.log('PASS durable release contract: full pre-publish checks, exact live bytes and compact smoke; no duplicate deep live suite');
+
+
+ // Authorized event queue: exact approval, fail-closed reviews and live evidence.
+import {authorized,eligiblePull,safeFiles,reviewBlocked,liveEvidence} from '../scripts/release-queue-policy.mjs';
+const owner={login:'SolarEdgePS8',type:'User'},command={id:1,user:owner,author_association:'OWNER',body:'/queue-release '+other+' '+sha};
+assert(authorized([command],other,sha));
+assert(!authorized([command],other,parent));
+assert(!authorized([{...command,user:{login:'epitonius-coder',type:'User'}}],other,sha));
+assert(!authorized([{...command,author_association:'MEMBER'}],other,sha));
+assert(!authorized([command,{...command,id:2,body:'/cancel-release'}],other,sha));
+assert(!authorized([command,{...command,id:2,body:'/queue-release invalid'}],other,sha));
+const queuePR={state:'open',draft:false,mergeable:true,base:{ref:'main',repo:{full_name:REPO},sha},head:{repo:{full_name:REPO},sha:other}};
+assert(eligiblePull(queuePR,REPO,sha));
+assert(!eligiblePull({...queuePR,draft:true},REPO,sha));
+assert(!eligiblePull({...queuePR,mergeable:null},REPO,sha));
+assert(!eligiblePull(queuePR,REPO,parent));
+assert(safeFiles([{filename:'game/werkstatt/src/career.js'}]));
+assert(!safeFiles([{filename:'.github/workflows/publish-game.yml'}]));
+assert(!safeFiles([{filename:'game/x.js',previous_filename:'scripts/release-queue.mjs'}]));
+assert(reviewBlocked([{id:1,user:owner,state:'CHANGES_REQUESTED'}]));
+assert(!reviewBlocked([{id:1,user:owner,state:'CHANGES_REQUESTED'},{id:2,user:owner,state:'APPROVED'}]));
+const liveRun={path:'.github/workflows/publish-game.yml',head_sha:sha,head_repository:{full_name:REPO},status:'completed',conclusion:'success'};
+const liveJobs=[{name:'publish',head_sha:sha,status:'completed',conclusion:'success',steps:['Require desktop and mobile regression tests before staging','Cloud UI regression on desktop and mobile','Publish only encrypted output','Verify the exact encrypted release is actually served by Pages','Compact live acceptance (exact bytes, password, save, cloud, PWA)','Confirm live verification completed'].map(name=>({name,status:'completed',conclusion:'success'}))}];
+assert(liveEvidence(liveRun,liveJobs,sha,REPO));
+assert(!liveEvidence({...liveRun,head_sha:other},liveJobs,sha,REPO));
+assert(!liveEvidence(liveRun,[{...liveJobs[0],steps:liveJobs[0].steps.slice(0,-1)}],sha,REPO));
+assert(!liveEvidence(liveRun,[{...liveJobs[0],conclusion:'failure'}],sha,REPO));
+console.log('PASS authorized event queue policy; exact owner/head/base, cancellation, review and live gates');
