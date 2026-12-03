@@ -3,6 +3,8 @@ name: Publish encrypted game
 on:
   push:
     branches: [main]
+    # Documentation-only changes do not publish a new game bundle.
+    paths-ignore: ['docs/**', 'README.md']
   workflow_dispatch:
     inputs:
       source_sha:
