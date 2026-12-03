@@ -5,7 +5,8 @@ const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
 (async()=>{
  const config={url:"https://testproject.supabase.co",key:"sb_publishable_fake_test_key",registrationEnabled:true};
  const html=(await packaged()).replace("const CLOUD_CONFIG = null; // CLOUD_CONFIG_INJECT","const CLOUD_CONFIG = "+JSON.stringify(config)+"; // CLOUD_CONFIG_INJECT");
- const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(html)});
+ const inviteHtml=html.replace(JSON.stringify(config),JSON.stringify({...config,registrationEnabled:false,inviteAccounts:true}));
+ const server=http.createServer((req,res)=>{res.writeHead(200,{"content-type":"text/html; charset=utf-8"});res.end(req.url.includes("invite-ui")?inviteHtml:html)});
  await new Promise(r=>server.listen(0,"127.0.0.1",r));const url="http://127.0.0.1:"+server.address().port+"/";
  const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];
  try{for(const [name,engine,opts] of cases){
@@ -30,7 +31,17 @@ const { chromium,webkit,devices }=require(process.env.PLAYWRIGHT_MODULE);
  const open=async p=>{await p.goto(url);await p.locator("#navsaves").click();await p.locator("#cloudemail").waitFor({state:"visible"})};
  const layout=async p=>{const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,small:[...document.querySelectorAll("button,select,input:not([type=checkbox])")].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().height<43).map(e=>e.id)}));assert.ok(m.scroll<=m.w+1,JSON.stringify(m));assert.equal(m.small.length,0,JSON.stringify(m))};
  const signIn=async(p,id)=>{await p.locator("#cloudemail").fill(id+"@example.test");await p.locator("#cloudpassword").fill("correct");await p.locator("#cloudlogin").click();await p.locator("#cloudcontrols").waitFor({state:"visible"});await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.startsWith("Angemeldet."))};
- console.log("CHECK "+name+" open and layout");await open(page);await layout(page);
+ console.log("CHECK "+name+" focused invitation registration");
+  const invitationPage=await ctx.newPage();invitationPage.on("pageerror",e=>errors.push(e.message));await invitationPage.goto(url+"?invite-ui");
+  const entry=invitationPage.locator("#cloud-start-register");assert(await entry.isVisible(),name+" direct account entry");
+  await entry.click();assert.equal(await invitationPage.locator("#accounts").getAttribute("data-account-view"),"register");assert(await invitationPage.locator("#savenow").isHidden());assert(await invitationPage.locator("#profileform").isHidden());assert.equal(await invitationPage.locator("#cloudemaillabel").innerText(),"Benutzername");
+  await invitationPage.locator("#recoveryconfirmed").check();await invitationPage.locator("#cloudemail").fill("test@example.invalid");await invitationPage.locator("#invitesubmit").click();assert.match(await invitationPage.locator("#cloudstatus").innerText(),/keine E-Mail/);
+  await invitationPage.locator("#cloudemail").fill("druckerei123");await invitationPage.locator("#cloudpassword").fill("short");await invitationPage.locator("#invitesubmit").click();assert.match(await invitationPage.locator("#cloudstatus").innerText(),/12–128/);
+  await invitationPage.locator("#cloudpassword").fill("test-password-123");await invitationPage.locator("#invitesubmit").click();assert.match(await invitationPage.locator("#cloudstatus").innerText(),/Einladungscode vom Betreiber/);
+  assert.match(await invitationPage.locator("#newrecovery").inputValue(),/^[a-f0-9]{64}$/);assert(await invitationPage.locator("#copy-recovery").isVisible());await layout(invitationPage);
+  await invitationPage.locator("#invitecancel").click();assert.equal(await invitationPage.locator("#newrecovery").inputValue(),"");assert(await invitationPage.locator("#cloudlogin").isVisible());await invitationPage.locator("#account-close").click();
+  await invitationPage.locator("#cloud-start-login").click();assert.equal(await invitationPage.locator("#accounts").getAttribute("data-account-view"),"online");assert(await invitationPage.locator("#cloudlogin").isVisible());await invitationPage.close();
+  console.log("CHECK "+name+" open and layout");await open(page);await layout(page);
  console.log("CHECK "+name+" registration");await page.locator("#cloudname").fill("Alice");await page.locator("#cloudemail").fill("alice@example.test");await page.locator("#cloudpassword").fill("test-password-123");await page.locator("#cloudregister").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("Bestätigung"));
  console.log("CHECK "+name+" wrong password");await page.locator("#cloudpassword").fill("wrong");await page.locator("#cloudlogin").click();await page.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
  console.log("CHECK "+name+" sign in");await signIn(page,"alice");await layout(page);

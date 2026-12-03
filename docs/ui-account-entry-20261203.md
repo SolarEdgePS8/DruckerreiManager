@@ -1,0 +1,3 @@
+# Account entry UI
+
+Direct sign-in and create-account buttons on the start screen; registration and recovery display a dedicated view without local profile or save controls. The invitation username label explicitly excludes email, password and code errors identify the correct field, the recovery code is fully selectable with a copy control. Existing legacy email login, server invitation enforcement, password rules, recovery requirements, cloud conflict handling and save storage remain unchanged. No database or authentication policy change. Mock browser acceptance covers four profiles, direct entry, per-field validation, recovery-code controls, cancel and login; actual release gates remain mandatory. No real account data is used.
