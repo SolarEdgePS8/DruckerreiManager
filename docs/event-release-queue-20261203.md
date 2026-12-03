@@ -1,0 +1,7 @@
+# Ereignisgesteuerte Freigabewarteschlange
+
+Kein 5-Minuten-Cron: erfolgreiche oder fehlgeschlagene Abschlüsse der drei PR-Prüfungen und des Publish-Workflows sowie Owner-Kommentare lösen eine kurze Neubewertung aus. Ein manuell gestarteter Queue-Workflow ist der Ersatzweg. Ohne eindeutige Freigabe findet kein Merge statt.
+
+Owner-Kommentar im PR: `/queue-release <vollständiger PR-Head-SHA> <vollständiger aktueller main-SHA>`. Widerruf: `/cancel-release`. Bei Änderungen an Head oder Main ist die Freigabe absichtlich ungültig. Genau ein bereiter, konfliktfreier PR mit gleichem Repository, aktuellem Main, allen drei exakten erfolgreichen PR-Nachweisen und keinem offenen Änderungswunsch wird automatisch gemergt. CI-/Release-Script-Änderungen bleiben manuell. Laufende Veröffentlichungen und nicht verifizierte Main-Stände blockieren die Queue. Nach Merge wird wegen GITHUB_TOKEN-Ereignisregeln publish-game.yml ausdrücklich mit dem neuen SHA gestartet. Alle bestehenden Gates bleiben erhalten. Keine neuen Secrets, kein Cron und kein zusätzlicher Dienst. Schreibberechtigungen des Workflow-Tokens müssen die GitHub-Repository-Regeln erlauben; ohne sie schlägt die Queue sichtbar fehl. Die erste produktive Nutzung und tatsächliche Tokenberechtigungen sind erst nach Merge dieses Infrastruktur-PR verifizierbar.
+
+Dieser PR ist getrennt von laufenden Spielveröffentlichungen und muss regulär geprüft und veröffentlicht werden. Keine automatische Freigabe dieses eigenen CI-PR.
