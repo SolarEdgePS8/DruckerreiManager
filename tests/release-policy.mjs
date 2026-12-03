@@ -37,3 +37,26 @@ for(const check of CHECKS){
  assert(!successfulEvidence(run,[{...jobs[0],steps:[]},...jobs.slice(1)],check,other,REPO));
 }
 console.log('PASS exact-tree reuse, wrong-source and incomplete-proof fallback cases');
+
+// Durable CI contract: comprehensive pre-release regression once, compact
+// exact-artifact live acceptance once; optional manual deep diagnostic.
+import fs from 'node:fs';
+import livePolicy from '../scripts/live-release-policy.cjs';
+const read=p=>fs.readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const publish=read('.github/workflows/publish-game.yml'),manual=read('.github/workflows/live-smoke.yml');
+const occurrences=(s,re)=>[...s.matchAll(re)].length;
+assert.equal(occurrences(publish,/run: node qa\/responsive\.cjs/g),1);
+assert.equal(occurrences(publish,/run: node qa\/cloud-browser\.cjs/g),1);
+assert.equal(occurrences(publish,/node qa\/live-release\.cjs/g),1);
+const pre=publish.indexOf('run: node qa/responsive.cjs'),cloud=publish.indexOf('run: node qa/cloud-browser.cjs'),push=publish.indexOf('git push origin HEAD:main'),verify=publish.indexOf('node scripts/verify-pages.mjs'),smoke=publish.indexOf('node qa/live-release.cjs');
+assert(pre>=0&&pre<cloud&&cloud<push&&push<verify&&verify<smoke);
+assert.match(publish,/name: Compact live acceptance[^\n]*\n        env:/);
+assert.match(publish,/name: Require desktop and mobile regression tests before staging\n        env:/);
+assert.match(publish,/name: Cloud UI regression on desktop and mobile\n        env:/);
+assert.match(manual,/if: inputs\.full_validation\n[\s\S]*run: node qa\/responsive\.cjs/);
+assert.match(manual,/run: node qa\/live-release\.cjs/);
+assert.equal(livePolicy.PUBLIC_FILES.length,6);
+assert.doesNotThrow(()=>livePolicy.exactBytes(Buffer.from('test'),Buffer.from('test'),'same'));
+assert.throws(()=>livePolicy.exactBytes(Buffer.from('old'),Buffer.from('new'),'stale'),/Published bytes differ/);
+assert.throws(()=>livePolicy.verifyMetadata({}),/Missing/);
+console.log('PASS durable release contract: full pre-publish checks, exact live bytes and compact smoke; no duplicate deep live suite');

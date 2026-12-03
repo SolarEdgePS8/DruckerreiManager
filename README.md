@@ -164,3 +164,5 @@ Der Workflow `Publish encrypted game` nutzt GAME_PASSWORD und DEPLOY_TOKEN. Bei 
 Kein Passwort oder Token im Repository hinterlegen. Ein starkes, zufälliges Spielpasswort verwenden; statische Verschlüsselung kann offline angegriffen werden und autorisierte Spieler können entschlüsselten Code extrahieren.
 
 Release-Beschleunigung: [identische PR-Prüfnachweise und vorinstallierte Browser](docs/release-acceleration-20261202.md). Fehlende Nachweise lösen weiterhin die vollständige Prüfung aus.
+
+Automatische Releases: umfassende Browser-/Save-/Cloud-Prüfung vor Veröffentlichung, anschließend [kompakte verbindliche Live-Abnahme](docs/release-live-smoke-20261203.md). Der Release-Policy-Test sichert diese Reihenfolge gegen Regressionen ab.

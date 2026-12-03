@@ -9,3 +9,5 @@
 7. LIVE erst melden, wenn der Publish-Workflow einschließlich seiner integrierten Live-Smoke-Schritte erfolgreich ist. Bei Fehler genaue Ursache, Teststatus und Rückweg dokumentieren. Keine realen Spielstände verändern, keine zusätzlichen Kosten.
 
 Diese Regeln ersetzen die früheren verpflichtenden Mehrpersonen- und historischen PR-Freigabegates. GitHub-Rechte bleiben separat; Dokumentation ist kein nativer Branch-Schutz.
+
+8. Dauerhafte Release-Regel: vollständige Browser-/Save-/Cloud-Regression genau einmal vor öffentlichem Push; danach nur `qa/live-release.cjs` (exakte HTML- und PWA-Dateien, Passwortschutz, vier Live-Geräteprofile, lokales Speichern, echte Auth-Ablehnung). `tests/release-policy.mjs` prüft die verbindliche Reihenfolge und verhindert doppelte automatische Vollabnahmen. Tiefer Live-Diagnosetest ausschließlich optional/manuell. Die exakten Quellstand- und Verschlüsselungs-Gates bleiben unverändert.

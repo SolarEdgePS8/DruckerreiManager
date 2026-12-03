@@ -7,3 +7,7 @@ PR workflows explicitly check out the PR head. A main merge may reuse only all t
 The release runner uses the same pinned Playwright browser image as the existing mobile workflow instead of downloading browser dependencies. Encryption, byte-for-byte decryption verification, all six encrypted browser profiles, cloud UI, private staging, public allowlist, Pages byte verification, full live browser tests and real authentication rejection remain mandatory. Private staging uses the Contents API with the same repository token and optimistic blob SHA.
 
 Reference comparison is not weakened: the full frozen-versus-candidate state and summary parity stays in PR/fallback CI. We deliberately do not replace it by state-only hashes, which would omit independent intermediate summary metrics. No game runtime, save format, secrets, database or public source layout change. Existing release #60 is left running; this branch is merged only after it finishes and CI passes. Speedup targets are estimates until a real release is measured.
+
+## Phase 2 — kompakte Live-Abnahme
+
+Siehe [dauerhafter Abnahmevertrag](release-live-smoke-20261203.md). Die zuvor dokumentierte zweite vollständige Live-Regression wird durch den kompakten obligatorischen Live-Test ersetzt; sämtliche tiefen Pre-Publish-Tests bleiben bestehen.
