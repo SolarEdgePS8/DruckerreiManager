@@ -12,3 +12,6 @@ assert.throws(()=>checkDeclaredGraph({a:['b'],b:['a']}),/cycle/);
 assert.throws(()=>checkDeclaredGraph({a:['missing']}),/Undeclared/);
 assert.equal(inventory({'src/model.js':'const constructor=1;\nconst toString=2;','src/orders.js':'constructor;toString;'},['src/model.js','src/orders.js']).files[1].candidateDependencies.length,1);
 console.log('PASS architecture inventory, registration, pure-domain guard and declared dependency cycle checks');
+
+assert(report.files.some(f=>f.file==='src/ui/navigation.js'&&f.clusters.includes('UI')));
+assert(report.files.some(f=>f.file==='src/ui/character-view.js'&&f.clusters.includes('UI')));

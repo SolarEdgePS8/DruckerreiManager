@@ -107,7 +107,7 @@ export function checkDeclaredGraph(graph){
 }
 // Legacy script dependencies are intentionally not treated as an acyclic graph.
 // Extracted modules must declare dependencies here before being registered.
-export const EXTRACTED_GRAPH=Object.freeze({});
+export const EXTRACTED_GRAPH=Object.freeze({'src/ui/character-view.js':[],'src/ui/navigation.js':[]});
 export function checkExtractedModules(files,graph=EXTRACTED_GRAPH){
  const extracted=files.filter(f=>!Object.hasOwn(LEGACY,f)).sort();
  if(JSON.stringify(extracted)!==JSON.stringify(Object.keys(graph).sort()))throw Error('Extracted modules need explicit dependency contracts');
