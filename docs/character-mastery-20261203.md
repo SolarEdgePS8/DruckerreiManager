@@ -1,0 +1,5 @@
+# Charakter-Meisterschaften / Class mastery
+
+Sechs klassenabhängige passive Meisterschaften werden bei 15.000 Karriere-XP und Rang 5 des passenden Attributs automatisch aktiv. Kein neuer Save-Schlüssel, keine XP-Gutschrift, kein zusätzlicher Rang und keine neue Währung. Das Limit von 18 Attributpunkten sowie die permanente Klassenwahl bleiben erhalten. Die UI zeigt beide Voraussetzungen und den nächsten Attributpunkt in DE/EN. Effekte sind multiplikativ (nicht Prozentpunkte) und verwenden die vorhandenen Simulationsfaktoren: Technik/Verschleiß −5 %, Finanzen/Zinsen −5 %, Führung/Personal −3 %, Innovation/Prepress −5 %, Verhandlung/Krisenkosten −5 %, Disziplin/Ausschuss −5 %. Nachgelagerte bestehende Begrenzungen bleiben unverändert. 
+
+Bewusste Balancing-Entscheidung: kleine späte Boni statt einer Erhöhung des Rank-Budgets; keine automatische Klassenwahl für alte Spielstände. Die Testfälle prüfen alle sechs Klassen, Schwellen, Faktoren, Save-Struktur und Reload. Vollständige CI, mobile UI und integrierter Release vor Veröffentlichung erforderlich. Cloud-Sicherheits-PR #38 hat Vorrang.

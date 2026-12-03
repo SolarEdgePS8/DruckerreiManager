@@ -42,3 +42,26 @@ simulation(stressed)(`
 const invalid=JSON.parse(JSON.stringify(stressed));invalid.character.ranks.engineering=6;
 simulation(invalid)(`assert.equal(Career.characterBrief().classId,null);assert.equal(Career.storageStatus(),'Beschädigter Spielstand geschützt. Sicherung laden oder exportieren.');`);
 console.log('PASS six characters, native effects, permanent class, attribute caps and budget, stress/rest, old saves, roundtrip and invalid save protection');
+
+ // Class mastery is derived from XP and rank, with no additional save fields.
+ const masteryCases=[['operator','engineering','wear',.95],['controller','finance','interest',.95],['leader','leadership','payroll',.97],['visionary','innovation','studio',.95],['deal','negotiation','crisis',.95],['guardian','discipline','quality',.95]];
+ for(const [id,stat,factor,multiplier] of masteryCases){
+  const evaluate=(xp,rank)=>{
+   const raw=structuredClone(seed);raw.xp=xp;delete raw.xpSources;
+   return JSON.parse(simulation(raw)(`
+    assert(Career.resume());Career.decide('character','class-'+${JSON.stringify(id)});
+    for(let i=0;i<${rank};i++)Career.decide('character','rank-'+${JSON.stringify(stat)});
+    const ch=Career.characterBrief();assert(ch.mastery);assert.equal(ch.mastery.rank,${rank});
+    assert.equal(ch.mastery.active,${rank===5&&xp>=15000});assert.equal(ch.points,18-${rank});
+    Career.checkpoint();JSON.stringify({ch,save:SaveCodec.unpack(readSave())});
+   `));
+  };
+  const low=evaluate(14999,5),partial=evaluate(15000,4),active=evaluate(15000,5);
+  assert(!low.ch.mastery.active&&!partial.ch.mastery.active);
+  assert(Math.abs(active.ch.factors[factor]-low.ch.factors[factor]*multiplier)<1e-10);
+  assert.deepEqual(Object.keys(active.save.character).sort(),['classId','ranks','stress','v']);
+  simulation(active.save)(`assert(Career.resume());assert(Career.characterBrief().mastery.active);assert.equal(Career.characterBrief().points,13);Career.checkpoint();assert(Career.characterBrief().mastery.active);`);
+ }
+ const early=structuredClone(seed);early.xp=499;delete early.xpSources;
+ simulation(early)(`assert(Career.resume());assert.equal(Career.characterBrief().nextPointXP,500);assert.equal(Career.characterBrief().mastery,null);`);
+ console.log('PASS six derived class masteries, XP and rank thresholds, factors, old save contract and reload');
