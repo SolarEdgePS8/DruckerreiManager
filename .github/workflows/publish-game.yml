@@ -156,8 +156,14 @@ jobs:
           SUPABASE_URL: ${{ vars.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
         run: |
+          set -euo pipefail
+          # Checkout's temporary HOME may differ from the container run-step HOME.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE"
+          test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$GITHUB_SHA"
           node scripts/configure-cloud.mjs
-          git diff --exit-code -- game/index.html game/werkstatt/index.html
+          # Explicit commit prevents Git's implicit two-file --no-index comparison.
+          git -C "$GITHUB_WORKSPACE" diff --exit-code "$GITHUB_SHA" -- game/index.html game/werkstatt/index.html
 
       - name: Encrypt single HTML bundle
         working-directory: dist
@@ -298,6 +304,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/public-site"
+          test "$(git -C "$GITHUB_WORKSPACE/public-site" rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE/public-site"
           cp "$RUNNER_TEMP/encrypted-game/index.html" index.html
           touch .nojekyll
           cp "$RUNNER_TEMP/pwa/"{manifest.webmanifest,sw.js,icon-192.png,icon-512.png} .
