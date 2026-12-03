@@ -2,6 +2,15 @@ name: Live browser smoke test
 
 on:
   workflow_dispatch:
+    inputs:
+      full_validation:
+        description: 'Optional: additionally repeat full gameplay/browser regression'
+        type: boolean
+        default: false
+      expected_source:
+        description: 'Optional: expected private source commit (40 hex characters)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -15,88 +24,32 @@ jobs:
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.56.1-noble
     timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
           ref: ${{ github.sha }}
+      - name: Fetch exact public release and verify Pages
+        env:
+          EXPECTED_SOURCE: ${{ inputs.expected_source }}
+        run: |
+          set -euo pipefail
+          node scripts/fetch-live-release.mjs
       - name: Verify the exact encrypted Pages release before testing
-        run: |
-          node <<'NODE'
-          const assert=require('node:assert/strict');
-          const crypto=require('node:crypto');
-          const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
-          const repo='SolarEdgePS8/DruckereiManager-Play';
-          const pages='https://solaredgeps8.github.io/DruckereiManager-Play/';
-          const get=async(url)=>{const r=await fetch(url,{headers:{'Cache-Control':'no-cache'},signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('HTTP '+r.status);return r};
-          (async()=>{
-            const head=await (await get('https://api.github.com/repos/'+repo+'/commits/main')).json();
-            if(process.env.EXPECTED_SOURCE)assert(head.commit.message.includes(process.env.EXPECTED_SOURCE.slice(0,12)),'Public repository is not at the expected source release');
-            const raw=Buffer.from(await (await get('https://raw.githubusercontent.com/'+repo+'/'+head.sha+'/index.html')).arrayBuffer());
-            assert(raw.toString().toLowerCase().includes('staticrypt'),'Public release must be encrypted');
-            const expected=hash(raw);
-            for(let attempt=0;attempt<30;attempt++){
-              try{const actual=Buffer.from(await (await get(pages+'?release='+head.sha+'&attempt='+attempt)).arrayBuffer());if(hash(actual)===expected){console.log('PASS exact Pages release '+head.sha+' sha256 '+expected);return}}catch(e){console.log('Pages not ready: '+e.message)}
-              await new Promise(resolve=>setTimeout(resolve,10000));
-            }
-            throw Error('Pages did not serve the expected encrypted release');
-          })().catch(e=>{console.error(e.message);process.exitCode=1});
-          NODE
+        run: node scripts/verify-pages.mjs "$QA_PUBLIC_DIR/index.html" "$QA_PUBLIC_COMMIT"
       - name: Install browser test tool
-        run: |
-          npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
-          echo "Using preinstalled Chromium and WebKit"
-      - name: Test live desktop and mobile password protection, career and saves
+        run: npm install --ignore-scripts --no-audit --no-fund --prefix "$RUNNER_TEMP/browser-test" playwright@1.56.1
+      - name: Compact live acceptance (exact bytes, password, save, cloud, PWA)
+        env:
+          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
+          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
+        run: node qa/live-release.cjs
+      - name: Optional full browser regression
+        if: inputs.full_validation
         env:
           GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
           PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
         run: node qa/responsive.cjs
-      - name: Verify public install metadata and network-only worker
-        run: |
-          node <<'NODE'
-          const assert=require('node:assert/strict');
-          (async()=>{
-            const root='https://solaredgeps8.github.io/DruckereiManager-Play/';
-            const get=async path=>{const r=await fetch(root+path,{cache:'no-store'});assert(r.ok,path+' '+r.status);return r};
-            const locked=await (await get('')).text();assert(locked.includes('rel="manifest"'));assert(locked.toLowerCase().includes('staticrypt'));
-            const m=await (await get('manifest.webmanifest')).json();assert.equal(m.display,'standalone');assert.equal(m.start_url,'./');assert.equal(m.scope,'./');
-            for(const size of [192,512]){const data=Buffer.from(await (await get('icon-'+size+'.png')).arrayBuffer());assert.equal(data.readUInt32BE(16),size);assert.equal(data.readUInt32BE(20),size)}
-            const sw=await (await get('sw.js')).text();assert(!/caches\.open|respondWith|localStorage/.test(sw));
-            console.log('PASS install manifest, locked wrapper, both PNG icons, no service-worker credential or game-data cache');
-          })().catch(e=>{console.error(e);process.exitCode=1});
-          NODE
-      - name: Verify published cloud beta configuration and real authentication rejection
-        env:
-          GAME_PASSWORD: ${{ secrets.GAME_PASSWORD }}
-          PLAYWRIGHT_MODULE: ${{ runner.temp }}/browser-test/node_modules/playwright
-        run: |
-          node <<'NODE'
-          const assert=require("node:assert/strict");
-          const {chromium,webkit,devices}=require(process.env.PLAYWRIGHT_MODULE);
-          (async()=>{
-            const cases=[["Desktop",chromium,{viewport:{width:1440,height:900}}],["Android",chromium,{...devices["Pixel 7"],viewport:{width:360,height:800}}],["iPhone",webkit,{...devices["iPhone 13"]}],["Tablet",chromium,{viewport:{width:768,height:1024},hasTouch:true}]];
-            for(const [name,engine,opts] of cases){
-              const browser=await engine.launch({headless:true});
-              try{
-                const ctx=await browser.newContext(opts),p=await ctx.newPage();
-                await p.goto("https://solaredgeps8.github.io/DruckereiManager-Play/?qa="+Date.now());
-                await p.locator("#staticrypt-password").fill(process.env.GAME_PASSWORD);
-                await p.locator(".staticrypt-decrypt-button").click();
-                await p.locator("#navsaves").click();
-                await p.locator("#cloudemail").waitFor({state:"visible"});
-                assert.equal(await p.evaluate(()=>CLOUD_CONFIG.url),"https://rdfitbfkwzohhpybafsf.supabase.co");
-                assert.equal(await p.locator("#cloudregister").isVisible(),await p.evaluate(()=>CLOUD_CONFIG.inviteAccounts===true));
-                const m=await p.evaluate(()=>({w:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));
-                assert.ok(m.scroll<=m.w+1);
-                await p.locator("#cloudemail").fill("qa-nonexistent@example.invalid");
-                await p.locator("#cloudpassword").fill("deliberately-invalid-password");
-                const response=p.waitForResponse(r=>r.url().includes("/auth/v1/token")&&r.request().method()==="POST");
-                await p.locator("#cloudlogin").click();
-                const result=await response;assert.ok([400,401,422].includes(result.status()),"Unexpected auth response: "+result.status());
-                await p.waitForFunction(()=>document.querySelector("#cloudstatus").textContent.includes("fehlgeschlagen"));
-                console.log("PASS "+name+" published cloud configuration, registration policy, real auth rejection");
-                await ctx.close();
-              }finally{await browser.close()}
-            }
-          })().catch(e=>{console.error(e.message);process.exitCode=1});
-          NODE
