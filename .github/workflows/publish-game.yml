@@ -209,7 +209,7 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/pwa"
           cp game/pwa/manifest.webmanifest game/pwa/sw.js "$RUNNER_TEMP/pwa/"
-          python - <<'PY'
+          python3 - <<'PY'
           import struct,zlib,pathlib,os
           def png(size):
               rows=[]
@@ -232,7 +232,7 @@ jobs:
               pathlib.Path(os.environ['RUNNER_TEMP'],'pwa',f'icon-{size}.png').write_bytes(png(size))
           PY
           # Add only public manifest and icon declarations to the locked wrapper, after exact decrypted-content verification.
-          python - <<'PY'
+          python3 - <<'PY'
           import pathlib,os
           path=pathlib.Path(os.environ['RUNNER_TEMP'],'encrypted-game','index.html')
           s=path.read_text()
