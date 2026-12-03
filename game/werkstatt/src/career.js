@@ -80,6 +80,22 @@ const CHARACTER_STATS=[
  ['negotiation','Verhandlung','Negotiation','Je Rang: +3 % Vertrieb, −4 % Krisenkosten.','Per rank: +3% sales, −4% crisis costs.'],
  ['discipline','Disziplin','Discipline','Je Rang: +2 Auditpunkte, weniger Stress.','Per rank: +2 audit points, less stress.']
 ];
+// Mastery is derived from existing validated XP and ranks; never persisted or awarded twice.
+const CHARACTER_MASTERY_XP=15000;
+const CHARACTER_MASTERIES=Object.freeze({
+ operator:['engineering','wear',.95,'Werkzeugmeister','Tooling master','Verschleiß zusätzlich −5 %','Additional wear −5%'],
+ controller:['finance','interest',.95,'Kapitalstratege','Capital strategist','Zinsfaktor zusätzlich −5 %','Additional interest factor −5%'],
+ leader:['leadership','payroll',.97,'Teamarchitekt','Team architect','Personalaufwand zusätzlich −3 %','Additional payroll factor −3%'],
+ visionary:['innovation','studio',.95,'Workflow-Architekt','Workflow architect','Prepress-Zeit zusätzlich −5 %','Additional prepress time −5%'],
+ deal:['negotiation','crisis',.95,'Krisenverhandler','Crisis negotiator','Krisenkosten zusätzlich −5 %','Additional crisis costs −5%'],
+ guardian:['discipline','quality',.95,'Qualitätsmeister','Quality master','Ausschussfaktor zusätzlich −5 %','Additional waste factor −5%']
+});
+function characterMastery(ch,xp){
+ const def=ch.classId&&CHARACTER_MASTERIES[ch.classId];if(!def)return null;
+ const [stat,factor,multiplier,de,en,description,descriptionEn]=def;
+ const rank=ch.ranks[stat]||0;
+ return {stat,factor,multiplier,name:tr(de,en),description:tr(description,descriptionEn),rank,xp:Math.min(xp,CHARACTER_MASTERY_XP),targetXP:CHARACTER_MASTERY_XP,active:rank===5&&xp>=CHARACTER_MASTERY_XP};
+}
 function characterDefaults(){return {v:1,classId:null,ranks:{},stress:0}}
 function characterBudget(xp){return Math.min(18,Math.floor(xp/500))}
 function normalizeCharacter(raw,xp){
@@ -93,10 +109,12 @@ function characterPoints(){return characterBudget(s.xp)-Object.values(s.characte
 function characterFactors(){
  const ch=s.character,r=ch.ranks,base=CHARACTER_CLASSES.find(x=>x[0]===ch.classId)?.[5]||{},rank=id=>r[id]||0;
  const stress=ch.classId?Math.max(0,ch.stress-35)/65:0;
- return {capacity:(base.capacity??1)*(1+.03*rank('engineering'))*(1-.18*stress),wear:(base.wear??1)*(1-.04*rank('engineering')),supplies:(base.supplies??1)*(1-.03*rank('finance')),fixed:(base.fixed??1)*(1-.03*rank('finance')),interest:(base.interest??1)*(1-.05*rank('finance')),payroll:(base.payroll??1)*(1-.02*rank('leadership')),people:(base.people??0)+rank('leadership'),studio:(base.studio??1)*(1-.04*rank('innovation'))*(1+.15*stress),quality:(base.quality??1)*(1-.03*rank('innovation'))*(1+.12*stress),sales:(base.sales??1)*(1+.03*rank('negotiation')),crisis:1-.04*rank('negotiation'),audit:(base.audit??0)+2*rank('discipline')-Math.round(6*stress)};
+ const factors={capacity:(base.capacity??1)*(1+.03*rank('engineering'))*(1-.18*stress),wear:(base.wear??1)*(1-.04*rank('engineering')),supplies:(base.supplies??1)*(1-.03*rank('finance')),fixed:(base.fixed??1)*(1-.03*rank('finance')),interest:(base.interest??1)*(1-.05*rank('finance')),payroll:(base.payroll??1)*(1-.02*rank('leadership')),people:(base.people??0)+rank('leadership'),studio:(base.studio??1)*(1-.04*rank('innovation'))*(1+.15*stress),quality:(base.quality??1)*(1-.03*rank('innovation'))*(1+.12*stress),sales:(base.sales??1)*(1+.03*rank('negotiation')),crisis:1-.04*rank('negotiation'),audit:(base.audit??0)+2*rank('discipline')-Math.round(6*stress)};
+ const mastery=characterMastery(ch,s.xp);if(mastery?.active)factors[mastery.factor]*=mastery.multiplier;
+ return factors;
 }
 function characterBrief(){
- const ch=s.character,f=characterFactors();return {classId:ch.classId,name:ch.classId?tr(...CHARACTER_CLASSES.find(x=>x[0]===ch.classId).slice(1,3)):tr('Noch nicht spezialisiert','Not specialised'),stress:ch.stress,points:characterPoints(),budget:characterBudget(s.xp),factors:f,classes:CHARACTER_CLASSES.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),enabled:!ch.classId&&!s.mgmt.fired})),stats:CHARACTER_STATS.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),rank:ch.ranks[id]||0,enabled:!!ch.classId&&characterPoints()>0&&(ch.ranks[id]||0)<5&&!s.mgmt.fired}))};
+ const ch=s.character,f=characterFactors();return {classId:ch.classId,name:ch.classId?tr(...CHARACTER_CLASSES.find(x=>x[0]===ch.classId).slice(1,3)):tr('Noch nicht spezialisiert','Not specialised'),stress:ch.stress,points:characterPoints(),budget:characterBudget(s.xp),nextPointXP:characterBudget(s.xp)<18?(characterBudget(s.xp)+1)*500:null,mastery:characterMastery(ch,s.xp),factors:f,classes:CHARACTER_CLASSES.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),enabled:!ch.classId&&!s.mgmt.fired})),stats:CHARACTER_STATS.map(([id,de,en,description,descriptionEn])=>({id,name:tr(de,en),description:tr(description,descriptionEn),rank:ch.ranks[id]||0,enabled:!!ch.classId&&characterPoints()>0&&(ch.ranks[id]||0)<5&&!s.mgmt.fired}))};
 }
 function characterAction(key){
  const ch=s.character;if(s.mgmt.fired)return false;
