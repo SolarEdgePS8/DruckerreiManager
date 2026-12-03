@@ -2,6 +2,7 @@ name: Mobile touch acceptance
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths: ['game/**', 'scripts/**', 'tests/**', 'qa/**', '.github/workflows/**']
   workflow_dispatch:
 permissions:
@@ -11,6 +12,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   mobile:
+    # Drafts are intentionally free of hosted-runner tests. Ready PRs retain every gate.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     container:
